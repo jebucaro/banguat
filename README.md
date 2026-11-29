@@ -32,6 +32,10 @@ dotnet run --no-build --project src/Banguat.ExchangeRates.Cli -- rate --currency
 dotnet run --no-build --project src/Banguat.ExchangeRates.Cli -- skill install --scope local
 ```
 
+The output follows whoever is asking. A terminal gets a Spectre dashboard (`-o rich`), anything piped, which includes
+agents, gets compact [TOON](https://github.com/toon-format/toon-dotnet) (`-o toon`), and `-o json` is there when you
+need strict JSON. Running the CLI with no arguments shows a short home view.
+
 **MCP over stdio (local)**
 
 ```bash

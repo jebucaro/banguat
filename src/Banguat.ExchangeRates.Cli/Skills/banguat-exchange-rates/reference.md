@@ -1,155 +1,75 @@
 # Command reference
 
-Invoke the binary directly - `banguat-exchangerates-cli <command> [options]`. If you're running from a source checkout
-instead of an installed binary, replace `banguat-exchangerates-cli` with
-`dotnet run --project src/Banguat.ExchangeRates.Cli --` in every example below (note the `--` before the command).
+Examples use `banguat-exchangerates-cli`; from a source checkout use `dotnet run --project src/Banguat.ExchangeRates.Cli --`
+(note the `--`) instead. Running it with no arguments prints a short home view.
 
-## Global option
+## Output formats
 
-- `--output`, `-o` - `plain` | `rich` | `json`. Defaults to `rich`. `json` is the only mode worth parsing
-  programmatically - `plain` and `rich` are for a human terminal and their column layout isn't a stable contract.
+`--output|-o rich|toon|json`. With no flag, a terminal gets `rich` and anything piped or captured (your shell tool)
+gets `toon`. `toon` carries the same fields as `json` in about a third of the size: scalars are `key: value` lines, and
+arrays declare their columns once, e.g. `history[3]{date,buy,sell}:` followed by one indented row per item. Reading
+values and doing arithmetic by eye from `toon` stayed exact in tests up to 183 rows. Use `json` when a script will
+process the data (long histories, aggregates) or you need strict parsing.
 
 ## `currencies`
-
-Lists every currency Banguat publishes rates for.
-
-```
-banguat-exchangerates-cli currencies [--output plain|rich|json]
-```
-
-JSON shape:
 
 ```json
 {
   "count": 40,
   "currencies": [
-    { "code": 1, "description": "Quetzales", "alias": "GTQ" },
     { "code": 2, "description": "Dólares de EE.UU.", "alias": "USD" },
     { "code": 22, "description": "Bolivares Venezolanos", "alias": null }
   ],
-  "help": ["rate --currency <id|alias>", "rate history --since <date> --currency <id|alias>"]
+  "help": ["..."]
 }
 ```
 
-`alias` is `null` (or absent in `plain`/`rich`) for currencies with no bundled shortcut - about a quarter of the ~40
-currencies Banguat tracks fall into this bucket, so don't assume every result has one. Descriptions are in Spanish (this
-is a Guatemalan government service); codes and aliases are what you actually pass to `--currency`.
+`alias` is `null` (blank in `rich`) for about a quarter of currencies. Descriptions are in Spanish. Pass `code` or
+`alias` to `--currency`.
 
-## `rate`
-
-Today's buy/sell rate for one currency.
+## `rate [--currency <id|alias>]`
 
 ```
-banguat-exchangerates-cli rate [--currency <id|alias>] [--output plain|rich|json]
+date: 2026-11-27
+currency: 2
+currencyAlias: USD
+buy: 7.65281
+sell: 7.65281
+help[1]: rate history --since <date> --currency USD
 ```
 
-`--currency` defaults to `2` (USD) when omitted.
-
-JSON shape:
-
-```json
-{
-  "date": "2026-09-07",
-  "currency": 2,
-  "currencyAlias": "USD",
-  "buy": 7.6222,
-  "sell": 7.6222,
-  "help": ["rate history --since <date> --currency 2"]
-}
-```
-
-When Banguat has no rate published for today (rare, but possible), the response has no `date`/`buy`/`sell`/`help` fields
-at all - just:
-
-```json
-{ "currency": 2, "currencyAlias": "USD" }
-```
-
-Check that `date` is present before reading `buy`/`sell`.
+If Banguat has published no rate today, the response is only `currency` and `currencyAlias`, with no
+`date`/`buy`/`sell`. Check that `date` exists before reading the rates, and report it: the latest published rate can be
+from a previous day.
 
 ## `rate history`
 
-Rate history either from a date to today, or over a bounded range.
+Use either `--since <date>` or `--from <date> --to <date>`; both or neither is rejected. Dates must be between
+1989-11-06 and today (Guatemala time), and one call covers at most 366 days (`--since` counts as ending today). For
+longer periods, make one call per year and concatenate the rows.
 
 ```
-banguat-exchangerates-cli rate history --since <yyyy-MM-dd> [--currency <id|alias>] [--output plain|rich|json]
-banguat-exchangerates-cli rate history --from <yyyy-MM-dd> --to <yyyy-MM-dd> [--currency <id|alias>] [--output plain|rich|json]
+currency: 24
+currencyAlias: EUR
+count: 3
+history[3]{date,buy,sell}:
+  2026-11-24,1.0969,1.0969
+  2026-11-25,1.0943,1.0944
+  2026-11-26,1.0986,1.0986
 ```
 
-`--since` and `--from`/`--to` are mutually exclusive - provide one or the other, not both, not neither; the CLI rejects
-either mistake with an error rather than guessing your intent.
+An empty range returns `count: 0` with exit code 0. Check `count`, not just the exit code. Dates with no published
+rate (e.g. some weekends) are simply absent.
 
-Dates must fall between 1989-11-06 (Banguat's first published rate) and today in Guatemala, and one call covers at most
-366 days, counting both ends; `--since` counts as a range ending today. For a longer period, make one call per year and
-concatenate the `history` arrays.
+## `--currency` values
 
-JSON shape:
-
-```json
-{
-  "currency": 2,
-  "currencyAlias": "USD",
-  "count": 2,
-  "history": [
-    { "date": "2026-09-06", "buy": 7.62635, "sell": 7.62635 },
-    { "date": "2026-09-07", "buy": 7.6222, "sell": 7.6222 }
-  ]
-}
-```
-
-A range with no published rates in it comes back the same shape with `"count": 0` and `"history": []` - not an error,
-just an empty result. This is the one command where "no data" and "success" look almost identical in JSON mode, so check
-`count` rather than the exit code alone if you need to distinguish "nothing published in this range" from "I got data."
-
-## Currency resolution
-
-`--currency` accepts:
-
-1. A raw Banguat numeric code (e.g. `24` for Euro) - digits only, no sign or spaces. It must be a code Banguat
-   publishes: the CLI checks it against the same list `currencies` prints, so an ISO 4217 number fails rather than
-   silently returning nothing.
-2. A known alias, case-insensitive (e.g. `USD`, `eur`, `Jpy`). Check `known-currencies.md` in this skill first - it's
-   generated from the exact same bundled catalog `--currency` resolves against internally, so an alias found there is
-   certain to resolve, not something to verify against `currencies` first. Only fall back to `currencies` when the
-   currency isn't listed there; roughly a quarter of Banguat's currencies have no bundled alias, and there's no way to
-   guess which in advance.
-
-An unrecognized alias fails with a structured error, plus a "did you mean" suggestion when your input is close to a real
-alias (e.g. `--currency USB` suggests `USD`). A numeric code Banguat doesn't publish fails the same way:
-
-```json
-{ "error": "Unknown currency '840'. Banguat uses its own numeric codes, not ISO 4217. Run 'currencies' to see all codes." }
-```
-
-So once `--currency` is accepted, an empty `rate` result (no `date`/`buy`/`sell`) really does mean Banguat hasn't
-published a rate for that currency today - not that the code was wrong. If Banguat itself is down or too slow (it gets
-about 10 seconds), you get a service-unavailable error instead, e.g.
-`{ "error": "The Banguat exchange rate service did not respond in time. Try again shortly." }` - that's a temporary
-upstream problem, not a bad currency: retry later rather than changing `--currency`.
-
-## `skill install`
-
-Installs (or re-installs) this skill for Claude Code:
-
-```
-banguat-exchangerates-cli skill install --scope local|user|both
-```
-
-`local` writes to the current directory's `.claude/skills/`, `user` to the home directory's, default is `local`. You
-won't normally need to run this yourself - it's how this skill got here, and it's what a human would re-run after
-upgrading the CLI to refresh this content.
+A Banguat numeric code (digits only) or a case-insensitive alias. A code Banguat doesn't publish (e.g. ISO `840`)
+fails with "Unknown currency", so an empty `rate` result for an accepted currency means no rate is published today.
+A near-miss alias gets a suggestion, e.g. `Unknown currency 'USB'. Did you mean: USD? Run 'currencies' to see all codes.`
 
 ## Errors
 
-Every command fails the same way: one message plus a non-zero exit code. For `rate`, `rate history` and `currencies` in
-`--output json` mode the message is `{ "error": "<message>" }` on stdout; in `plain`/`rich` it's a plain or
-red-highlighted line on stdout. Two exceptions are always plain text, even with `--output json`: argument-parsing errors
-(an unknown option or a malformed value prints the usage text and exits 1), and `skill install`, which has no `--output`
-option. There is never a stack trace for an expected failure (bad input, no data for a date) - only for a genuinely
-unhandled exception, which would indicate a bug in the CLI itself rather than a usage mistake.
-
-Example, an unrecognized currency in JSON mode:
-
-```json
-{ "error": "Unknown currency 'USB'. Did you mean: USD? Run 'currencies' to see all codes." }
-```
+One message and a non-zero exit code: `{ "error": "<message>" }` in `json`, `error: "<message>"` in `toon`, a red line in
+`rich`. Argument-parsing errors (unknown option, malformed value) are always plain usage text, and `skill install` has
+no `--output`. If Banguat doesn't answer within about 10 seconds you get a service-unavailable error: retry, and don't
+change `--currency`.

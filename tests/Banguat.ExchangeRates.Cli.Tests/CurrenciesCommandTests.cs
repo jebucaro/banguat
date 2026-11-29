@@ -39,21 +39,22 @@ public class CurrenciesCommandTests
     }
 
     [Fact]
-    public async Task ExecuteAsync_PlainMode_RendersBorderlessTableWithCountAndHints()
+    public async Task ExecuteAsync_RichMode_RendersBorderlessTableWithCountAndHints()
     {
         _client.GetAvailableCurrenciesAsync().Returns(Result.Success(OneCurrency()));
         TestConsole testConsole = new TestConsole().Width(200);
         CurrenciesCommand command =
-            new(_client, testConsole, new BundledCurrencyAliasCatalog()) { Output = "plain" };
+            new(_client, testConsole, new BundledCurrencyAliasCatalog()) { Output = "rich" };
 
         await command.ExecuteAsync(new FakeInMemoryConsole());
 
-        Assert.Contains("code", testConsole.Output);
-        Assert.Contains("description", testConsole.Output);
-        Assert.Contains("alias", testConsole.Output);
+        Assert.Contains("Code", testConsole.Output);
+        Assert.Contains("Description", testConsole.Output);
+        Assert.Contains("Alias", testConsole.Output);
         Assert.Contains("24", testConsole.Output);
         Assert.Contains("Euro", testConsole.Output);
-        Assert.Contains("# count: 1", testConsole.Output);
+        Assert.Contains("1 available", testConsole.Output);
+        Assert.DoesNotContain("Showing", testConsole.Output);
         Assert.Contains("Next steps:", testConsole.Output);
         Assert.Contains("→ rate --currency <id|alias>", testConsole.Output);
         Assert.Contains("→ rate history --since <date> --currency <id|alias>", testConsole.Output);
@@ -71,7 +72,8 @@ public class CurrenciesCommandTests
 
         Assert.Contains("24", testConsole.Output);
         Assert.Contains("Euro", testConsole.Output);
-        Assert.Contains("Showing 1 currencies", testConsole.Output);
+        Assert.Contains("1 available", testConsole.Output);
+        Assert.DoesNotContain("Showing", testConsole.Output);
         Assert.Contains("Next steps", testConsole.Output);
         Assert.Contains("rate --currency <id|alias>", testConsole.Output);
     }
@@ -99,13 +101,14 @@ public class CurrenciesCommandTests
         _client.GetAvailableCurrenciesAsync().Returns(Result.Success(OneCurrency()));
         TestConsole testConsole = new TestConsole().Width(200);
         CurrenciesCommand command =
-            new(_client, testConsole, new BundledCurrencyAliasCatalog());
+            new(_client, testConsole, new BundledCurrencyAliasCatalog()) { IsOutputRedirected = () => false };
 
         await command.ExecuteAsync(new FakeInMemoryConsole());
 
         Assert.Contains("24", testConsole.Output);
         Assert.Contains("Euro", testConsole.Output);
-        Assert.Contains("Showing 1 currencies", testConsole.Output);
+        Assert.Contains("1 available", testConsole.Output);
+        Assert.DoesNotContain("Showing", testConsole.Output);
         Assert.Contains("Next steps", testConsole.Output);
     }
 
@@ -116,7 +119,7 @@ public class CurrenciesCommandTests
             Result.Failure<GetAvailableCurrencies.Response>(Error.Failure("Banguat.Transport", "boom")));
         TestConsole testConsole = new TestConsole().Width(200);
         CurrenciesCommand command =
-            new(_client, testConsole, new BundledCurrencyAliasCatalog());
+            new(_client, testConsole, new BundledCurrencyAliasCatalog()) { IsOutputRedirected = () => false };
 
         await command.ExecuteAsync(new FakeInMemoryConsole());
 
@@ -128,11 +131,11 @@ public class CurrenciesCommandTests
     {
         TestConsole testConsole = new TestConsole().Width(200);
         CurrenciesCommand command =
-            new(_client, testConsole, new BundledCurrencyAliasCatalog()) { Output = "xml" };
+            new(_client, testConsole, new BundledCurrencyAliasCatalog()) { IsOutputRedirected = () => false, Output = "xml" };
 
         await command.ExecuteAsync(new FakeInMemoryConsole());
 
-        Assert.Contains("plain, rich, json", testConsole.Output);
+        Assert.Contains("rich, toon, json", testConsole.Output);
     }
 
     private static GetAvailableCurrencies.Response TwoCurrencies()

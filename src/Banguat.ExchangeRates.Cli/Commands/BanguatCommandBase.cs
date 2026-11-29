@@ -1,57 +1,45 @@
 using System.Globalization;
-using System.Text.Encodings.Web;
-using System.Text.Json;
+using Banguat.ExchangeRates.Cli.Output;
 using Banguat.ExchangeRates.Common;
 using CliFx.Binding;
 using Spectre.Console;
-using Spectre.Console.Rendering;
 
 namespace Banguat.ExchangeRates.Cli.Commands;
-
-public enum OutputMode
-{
-    Plain,
-    Rich,
-    Json
-}
 
 public abstract class BanguatCommandBase(
     IAnsiConsole console,
     ICurrencyAliasCatalog aliasCatalog)
 {
-    protected static readonly JsonSerializerOptions JsonOptions = new()
-    {
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        WriteIndented = true,
-        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
-    };
+    [CommandOption("output", 'o',
+        Description = "Output format: rich, toon, or json. Defaults to rich in a terminal and toon when piped.")]
+    public string? Output { get; set; }
 
-    [CommandOption("output", 'o', Description = "Output format: plain, rich, or json.")]
-    public string Output { get; set; } = "rich";
+    // A seam so tests can pretend to be a terminal or a pipe.
+    internal Func<bool> IsOutputRedirected { get; set; } = () => System.Console.IsOutputRedirected;
 
     protected IAnsiConsole Console { get; } = console;
 
-    protected bool TryParseOutputMode(out OutputMode mode)
+    protected bool TryResolveFormat(out OutputFormat format)
     {
-        switch (Output.ToLowerInvariant())
+        OutputFormat? explicitFormat = null;
+
+        if (Output is not null)
         {
-            case "plain":
-                mode = OutputMode.Plain;
-                return true;
-            case "rich":
-                mode = OutputMode.Rich;
-                return true;
-            case "json":
-                mode = OutputMode.Json;
-                return true;
-            default:
-                mode = OutputMode.Rich;
-                Fail($"Invalid value for --output: '{Output}'. Expected one of: plain, rich, json.", mode);
+            if (!OutputFormatResolver.TryParse(Output, out OutputFormat parsed))
+            {
+                format = OutputFormatResolver.Resolve(null, IsOutputRedirected());
+                Fail($"Invalid value for --output: '{Output}'. Expected one of: rich, toon, json.", format);
                 return false;
+            }
+
+            explicitFormat = parsed;
         }
+
+        format = OutputFormatResolver.Resolve(explicitFormat, IsOutputRedirected());
+        return true;
     }
 
-    protected bool TryParseDate(string optionName, string value, OutputMode mode, out DateOnly date)
+    protected bool TryParseDate(string optionName, string value, OutputFormat format, out DateOnly date)
     {
         if (DateOnly.TryParseExact(
                 value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out date))
@@ -61,7 +49,7 @@ public abstract class BanguatCommandBase(
 
         Fail(
             $"Invalid value for --{optionName}: '{value}' is not a valid date. Expected format yyyy-MM-dd.",
-            mode);
+            format);
         return false;
     }
 
@@ -71,21 +59,22 @@ public abstract class BanguatCommandBase(
     }
 
     protected async Task<CurrencyCode?> ResolveCurrencyAsync(
-        ICurrencyResolver currencyResolver, string value, OutputMode mode)
+        ICurrencyResolver currencyResolver, string value, OutputFormat format)
     {
         Result<CurrencyCode> resolved = await currencyResolver.ResolveAsync(value);
         if (resolved.IsFailure)
         {
             Fail(resolved.Error.Type == ErrorType.NotFound
                 ? $"{resolved.Error.Description} Run 'currencies' to see all codes."
-                : resolved.Error.Description, mode);
+                : resolved.Error.Description, format);
             return null;
         }
 
         return resolved.Value;
     }
 
-    protected void WriteNextSteps(IReadOnlyList<string> hints, OutputMode mode)
+    // Rich only. Toon and json carry hints and counts inside the payload.
+    protected void WriteNextSteps(IReadOnlyList<string> hints)
     {
         if (hints.Count == 0)
         {
@@ -93,78 +82,23 @@ public abstract class BanguatCommandBase(
         }
 
         Console.WriteLine();
-
-        if (mode == OutputMode.Rich)
+        Console.MarkupLine("[bold]Next steps:[/]");
+        foreach (string hint in hints)
         {
-            Console.MarkupLine("[bold]Next steps:[/]");
-            foreach (string hint in hints)
-            {
-                Console.MarkupLine($"  → {Markup.Escape(hint)}");
-            }
-        }
-        else
-        {
-            Console.WriteLine("Next steps:");
-            foreach (string hint in hints)
-            {
-                Console.WriteLine($"  → {hint}");
-            }
+            Console.MarkupLine($"[dim]  → {Markup.Escape(hint)}[/]");
         }
     }
 
-    protected static Table CreateTable(OutputMode mode, params (string Rich, string Plain)[] headers)
+    protected void WriteNotice(string message)
     {
-        Table table = new Table().Border(mode == OutputMode.Rich ? TableBorder.Rounded : TableBorder.None);
-        foreach ((string rich, string plain) in headers)
-        {
-            table.AddColumn(new TableColumn(mode == OutputMode.Rich ? $"[bold]{rich}[/]" : plain));
-        }
-
-        return table;
+        Console.MarkupLine($"[yellow]{Markup.Escape(message)}[/]");
     }
 
-    protected static void AddRow(Table table, OutputMode mode, params (string Text, string? Style)[] cells)
-    {
-        table.AddRow(cells.Select(cell => mode == OutputMode.Rich && cell.Style is not null
-            ? new Markup($"[{cell.Style}]{Markup.Escape(cell.Text)}[/]")
-            : (IRenderable)new Text(cell.Text)));
-    }
-
-    protected void WriteNotice(string message, OutputMode mode)
-    {
-        if (mode == OutputMode.Rich)
-        {
-            Console.MarkupLine($"[yellow]{Markup.Escape(message)}[/]");
-        }
-        else
-        {
-            Console.WriteLine(message);
-        }
-    }
-
-    protected void WriteCount(int count, string noun, OutputMode mode)
-    {
-        if (mode == OutputMode.Rich)
-        {
-            Console.MarkupLine($"[grey]Showing {count} {noun}[/]");
-        }
-        else
-        {
-            Console.WriteLine($"# count: {count}");
-        }
-    }
-
-    // Straight to stdout so Spectre never wraps or styles it.
-    protected static Task WriteJsonAsync(object payload)
-    {
-        return System.Console.Out.WriteLineAsync(JsonSerializer.Serialize(payload, JsonOptions));
-    }
-
-    protected bool TryUnwrap<T>(Result<T> result, OutputMode mode, out T value)
+    protected bool TryUnwrap<T>(Result<T> result, OutputFormat format, out T value)
     {
         if (result.IsFailure)
         {
-            Fail(result.Error.Description, mode);
+            Fail(result.Error.Description, format);
             value = default!;
             return false;
         }
@@ -173,19 +107,15 @@ public abstract class BanguatCommandBase(
         return true;
     }
 
-    protected void Fail(string message, OutputMode mode)
+    protected void Fail(string message, OutputFormat format)
     {
-        if (mode == OutputMode.Json)
-        {
-            System.Console.Out.WriteLine(JsonSerializer.Serialize(new { error = message }, JsonOptions));
-        }
-        else if (mode == OutputMode.Rich)
+        if (format == OutputFormat.Rich)
         {
             Console.MarkupLine($"[red]{Markup.Escape(message)}[/]");
         }
         else
         {
-            Console.WriteLine(message);
+            System.Console.Out.WriteLine(OutputWriter.Serialize(new { error = message }, format));
         }
 
         Environment.ExitCode = 1;

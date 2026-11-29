@@ -11,6 +11,7 @@
         <PackageReference Include="OpenTelemetry.Extensions.Hosting"/>
         <PackageReference Include="Scrutor"/>
         <PackageReference Include="Spectre.Console"/>
+        <PackageReference Include="Toon.Format"/>
     </ItemGroup>
 
     <ItemGroup>

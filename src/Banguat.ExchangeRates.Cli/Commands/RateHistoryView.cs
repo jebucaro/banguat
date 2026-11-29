@@ -1,0 +1,96 @@
+using System.Globalization;
+using Banguat.ExchangeRates.Cli.Output;
+using Spectre.Console;
+using Spectre.Console.Rendering;
+
+namespace Banguat.ExchangeRates.Cli.Commands;
+
+internal static class RateHistoryView
+{
+    public static IRenderable Render(RateHistoryResult result)
+    {
+        SeriesStats? stats = SeriesStats.From(result.History.Select(p => (p.Date, p.Buy)).ToList());
+        StatGrid? summary = stats is null
+            ? null
+            : BuildSummary(stats, result.History, includeChange: result.History.Count > 1);
+
+        return new Rows(BuildHeader(result, summary), BuildTable(result.History));
+    }
+
+    private static Panel BuildHeader(RateHistoryResult result, StatGrid? summary)
+    {
+        string first = Format(result.History.Min(p => p.Date));
+        string last = Format(result.History.Max(p => p.Date));
+        string points = result.Count == 1 ? "1 point" : $"{result.Count} points";
+
+        return HeaderCard.Create(
+            HeaderCard.CurrencyLabel(result.Currency, result.CurrencyAlias),
+            $"{first} → {last}   {points}",
+            summary);
+    }
+
+    private static StatGrid BuildSummary(SeriesStats stats, IReadOnlyList<RateHistoryPoint> points, bool includeChange)
+    {
+        // The header already names the range, so the year is only repeated when the series crosses a year boundary.
+        string dateFormat = points.Min(p => p.Date).Year == points.Max(p => p.Date).Year ? "MM-dd" : "yyyy-MM-dd";
+
+        List<(string Label, string Value)> cells =
+        [
+            ("Low", $"[green]{Plain(stats.Low)}[/] [grey]({Format(stats.LowDate, dateFormat)})[/]"),
+            ("High", $"[red]{Plain(stats.High)}[/] [grey]({Format(stats.HighDate, dateFormat)})[/]"),
+            ("Average", $"[yellow]{stats.Average.ToString("F4", CultureInfo.InvariantCulture)}[/]")
+        ];
+
+        if (includeChange)
+        {
+            cells.Add(("Change", BuildChange(stats)));
+        }
+
+        return new StatGrid(cells);
+    }
+
+    private static string BuildChange(SeriesStats stats)
+    {
+        (string arrow, string color) = stats.ChangeAbsolute switch
+        {
+            > 0 => ("▲", "green"),
+            < 0 => ("▼", "red"),
+            _ => ("■", "grey")
+        };
+
+        string absolute = stats.ChangeAbsolute.ToString("+0.0000;-0.0000;0.0000", CultureInfo.InvariantCulture);
+        string percent = stats.ChangePercent is { } value
+            ? value.ToString("+0.00;-0.00;0.00", CultureInfo.InvariantCulture) + "%"
+            : "n/a";
+
+        return $"[{color}]{arrow} {absolute}[/] [grey]({percent})[/]";
+    }
+
+    private static Table BuildTable(IReadOnlyList<RateHistoryPoint> points)
+    {
+        Table table = new Table().Border(TableBorder.Rounded);
+        table.AddColumn("[bold]Date[/]");
+        table.AddColumn(new TableColumn("[bold]Buy[/]").RightAligned());
+        table.AddColumn(new TableColumn("[bold]Sell[/]").RightAligned());
+
+        foreach (RateHistoryPoint point in points)
+        {
+            table.AddRow(
+                new Markup($"[grey]{Format(point.Date)}[/]"),
+                new Markup($"[green]{Plain(point.Buy)}[/]"),
+                new Markup($"[green]{Plain(point.Sell)}[/]"));
+        }
+
+        return table;
+    }
+
+    private static string Format(DateOnly date, string format = "yyyy-MM-dd")
+    {
+        return date.ToString(format, CultureInfo.InvariantCulture);
+    }
+
+    private static string Plain(decimal value)
+    {
+        return value.ToString(CultureInfo.InvariantCulture);
+    }
+}

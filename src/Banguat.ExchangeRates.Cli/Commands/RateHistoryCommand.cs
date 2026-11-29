@@ -1,5 +1,5 @@
-using System.Globalization;
 using Banguat.ExchangeRates;
+using Banguat.ExchangeRates.Cli.Output;
 using Banguat.ExchangeRates.Common;
 using Banguat.ExchangeRates.Features;
 using CliFx;
@@ -9,7 +9,10 @@ using Spectre.Console;
 
 namespace Banguat.ExchangeRates.Cli.Commands;
 
-internal sealed record RatePoint(DateOnly Date, decimal Buy, decimal Sell);
+public sealed record RateHistoryPoint(DateOnly Date, decimal Buy, decimal Sell);
+
+public sealed record RateHistoryResult(
+    int Currency, string? CurrencyAlias, int Count, IReadOnlyList<RateHistoryPoint> History);
 
 [Command("rate history",
     Description = "Show a currency's rate history, either from a date to today (--since) or over a bounded " +
@@ -36,71 +39,51 @@ public sealed partial class RateHistoryCommand(
 
     public async ValueTask ExecuteAsync(IConsole console)
     {
-        if (!TryParseOutputMode(out OutputMode mode))
+        if (!TryResolveFormat(out OutputFormat format))
         {
             return;
         }
 
-        if (await ResolveCurrencyAsync(currencyResolver, Currency, mode) is not CurrencyCode currency)
+        if (await ResolveCurrencyAsync(currencyResolver, Currency, format) is not CurrencyCode currency)
         {
             return;
         }
 
         string? currencyAlias = GetAliasFor(currency);
 
-        if (!TryParseOptionalDate("since", Since, mode, out DateOnly? since) ||
-            !TryParseOptionalDate("from", From, mode, out DateOnly? from) ||
-            !TryParseOptionalDate("to", To, mode, out DateOnly? to))
+        if (!TryParseOptionalDate("since", Since, format, out DateOnly? since) ||
+            !TryParseOptionalDate("from", From, format, out DateOnly? from) ||
+            !TryParseOptionalDate("to", To, format, out DateOnly? to))
         {
             return;
         }
 
-        if (!TryUnwrap(await client.GetRateHistoryAsync(currency, since, from, to), mode,
+        if (!TryUnwrap(await client.GetRateHistoryAsync(currency, since, from, to), format,
                 out GetRateHistory.Response response))
         {
             return;
         }
 
-        List<RatePoint> points = response.Rates.Select(r => new RatePoint(r.Date, r.Buy, r.Sell)).ToList();
+        List<RateHistoryPoint> points =
+            response.Rates.Select(r => new RateHistoryPoint(r.Date, r.Buy, r.Sell)).ToList();
+        RateHistoryResult result = new(currency.Value, currencyAlias, points.Count, points);
 
-        if (mode == OutputMode.Json)
+        if (format != OutputFormat.Rich)
         {
-            await WriteJsonAsync(new
-            {
-                currency = currency.Value,
-                currencyAlias,
-                count = points.Count,
-                history = points.Select(p => new { date = p.Date, buy = p.Buy, sell = p.Sell })
-            });
+            await OutputWriter.WriteAsync(result, format);
             return;
         }
 
         if (points.Count == 0)
         {
-            WriteNotice("No rate data found for the given range.", mode);
+            WriteNotice("No rate data found for the given range.");
             return;
         }
 
-        Table table = CreateTable(mode,
-            ("Date", "date"), ("Currency", "currency"), ("Alias", "currencyAlias"), ("Buy", "buy"), ("Sell", "sell"));
-        string currencyText = currency.Value.ToString(CultureInfo.InvariantCulture);
-        string aliasText = currencyAlias ?? string.Empty;
-
-        foreach (RatePoint point in points)
-        {
-            AddRow(table, mode,
-                (point.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), "grey"),
-                (currencyText, "yellow"),
-                (aliasText, "grey"),
-                (point.Buy.ToString(CultureInfo.InvariantCulture), "green"),
-                (point.Sell.ToString(CultureInfo.InvariantCulture), "green"));
-        }
-
-        Console.Write(table);
-        WriteCount(points.Count, "rate points", mode);
+        Console.Write(RateHistoryView.Render(result));
     }
 
-    private bool TryParseOptionalDate(string optionName, string? value, OutputMode mode, out DateOnly? date)
+    private bool TryParseOptionalDate(string optionName, string? value, OutputFormat format, out DateOnly? date)
     {
         date = null;
 
@@ -109,7 +92,7 @@ public sealed partial class RateHistoryCommand(
             return true;
         }
 
-        if (!TryParseDate(optionName, value, mode, out DateOnly parsed))
+        if (!TryParseDate(optionName, value, format, out DateOnly parsed))
         {
             return false;
         }

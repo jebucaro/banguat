@@ -1,5 +1,5 @@
-using System.Globalization;
 using Banguat.ExchangeRates;
+using Banguat.ExchangeRates.Cli.Output;
 using Banguat.ExchangeRates.Common;
 using Banguat.ExchangeRates.Features;
 using CliFx;
@@ -8,6 +8,11 @@ using CliFx.Infrastructure;
 using Spectre.Console;
 
 namespace Banguat.ExchangeRates.Cli.Commands;
+
+public sealed record RateResult(
+    DateOnly Date, int Currency, string? CurrencyAlias, decimal Buy, decimal Sell, string[] Help);
+
+public sealed record RateEmptyResult(int Currency, string? CurrencyAlias);
 
 [Command("rate",
     Description = "Show today's buy/sell rate for a currency. Defaults to USD (2) if --currency is omitted.")]
@@ -23,63 +28,48 @@ public sealed partial class RateCommand(
 
     public async ValueTask ExecuteAsync(IConsole console)
     {
-        if (!TryParseOutputMode(out OutputMode mode))
+        if (!TryResolveFormat(out OutputFormat format))
         {
             return;
         }
 
-        if (await ResolveCurrencyAsync(currencyResolver, Currency, mode) is not CurrencyCode currency)
+        if (await ResolveCurrencyAsync(currencyResolver, Currency, format) is not CurrencyCode currency)
         {
             return;
         }
 
         string? currencyAlias = GetAliasFor(currency);
 
-        if (!TryUnwrap(await client.GetCurrentRateAsync(currency), mode, out GetCurrentRate.Response response))
+        if (!TryUnwrap(await client.GetCurrentRateAsync(currency), format, out GetCurrentRate.Response response))
         {
             return;
         }
 
         if (response.Rates.Count == 0)
         {
-            if (mode == OutputMode.Json)
+            if (format != OutputFormat.Rich)
             {
-                await WriteJsonAsync(new { currency = currency.Value, currencyAlias });
+                await OutputWriter.WriteAsync(new RateEmptyResult(currency.Value, currencyAlias), format);
                 return;
             }
 
-            WriteNotice("No rate data available for today.", mode);
+            WriteNotice("No rate data available for today.");
             return;
         }
 
         GetCurrentRate.RatePoint point = response.Rates[0];
-        string hint = $"rate history --since <date> --currency {currency.Value}";
+        string hint = $"rate history --since <date> --currency {currencyAlias ?? currency.Value.ToString()}";
 
-        if (mode == OutputMode.Json)
+        RateResult result = new(point.Date, currency.Value, currencyAlias, point.Buy, point.Sell, [hint]);
+
+        if (format != OutputFormat.Rich)
         {
-            await WriteJsonAsync(new
-            {
-                date = point.Date,
-                currency = currency.Value,
-                currencyAlias,
-                buy = point.Buy,
-                sell = point.Sell,
-                help = new[] { hint }
-            });
+            await OutputWriter.WriteAsync(result, format);
             return;
         }
 
-        Table table = CreateTable(mode,
-            ("Date", "date"), ("Currency", "currency"), ("Alias", "currencyAlias"), ("Buy", "buy"), ("Sell", "sell"));
-        AddRow(table, mode,
-            (point.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), "grey"),
-            (currency.Value.ToString(CultureInfo.InvariantCulture), "yellow"),
-            (currencyAlias ?? string.Empty, "grey"),
-            (point.Buy.ToString(CultureInfo.InvariantCulture), "green"),
-            (point.Sell.ToString(CultureInfo.InvariantCulture), "green"));
+        Console.Write(RateView.Render(result));
 
-        Console.Write(table);
-
-        WriteNextSteps([hint], mode);
+        WriteNextSteps([hint]);
     }
 }

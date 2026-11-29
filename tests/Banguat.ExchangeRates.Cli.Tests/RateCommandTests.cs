@@ -46,14 +46,14 @@ public class RateCommandTests
     }
 
     [Fact]
-    public async Task ExecuteAsync_PlainMode_RendersRateTableAndHint()
+    public async Task ExecuteAsync_RichMode_RendersRateTableAndHint()
     {
         CurrencyCode currency = new(24);
         _client.GetCurrentRateAsync(currency).Returns(
             Result.Success(OnePoint(new DateOnly(2026, 8, 18), 1.1596m, 1.1597m)));
         TestConsole testConsole = new TestConsole().Width(200);
         RateCommand command =
-            new(_client, _currencyResolver, testConsole, _aliasCatalog) { Currency = "24", Output = "plain" };
+            new(_client, _currencyResolver, testConsole, _aliasCatalog) { Currency = "24", Output = "rich" };
 
         await command.ExecuteAsync(new FakeInMemoryConsole());
 
@@ -62,7 +62,25 @@ public class RateCommandTests
         Assert.Contains("24", testConsole.Output);
         Assert.Contains(1.1596m.ToString(CultureInfo.InvariantCulture), testConsole.Output);
         Assert.Contains("Next steps:", testConsole.Output);
-        Assert.Contains("→ rate history --since <date> --currency 24", testConsole.Output);
+        Assert.Contains("→ rate history --since <date> --currency EUR", testConsole.Output);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_CurrencyWithoutAlias_HintFallsBackToTheNumericCode()
+    {
+        CurrencyCode currency = new(22);
+        _client.GetAvailableCurrenciesAsync(Arg.Any<CancellationToken>()).Returns(Result.Success(
+            new GetAvailableCurrencies.Response(
+                [new GetAvailableCurrencies.CurrencyCatalogEntry(currency, "Bolivares Venezolanos")])));
+        _client.GetCurrentRateAsync(currency).Returns(
+            Result.Success(OnePoint(new DateOnly(2026, 8, 18), 2144.6m, 2150m)));
+        TestConsole testConsole = new TestConsole().Width(200);
+        RateCommand command =
+            new(_client, _currencyResolver, testConsole, _aliasCatalog) { Currency = "22", Output = "rich" };
+
+        await command.ExecuteAsync(new FakeInMemoryConsole());
+
+        Assert.Contains("rate history --since <date> --currency 22", testConsole.Output);
     }
 
     [Fact]
@@ -79,7 +97,7 @@ public class RateCommandTests
 
         Assert.Contains("2026-08-18", testConsole.Output);
         Assert.Contains("Next steps", testConsole.Output);
-        Assert.Contains("rate history --since <date> --currency 24", testConsole.Output);
+        Assert.Contains("rate history --since <date> --currency EUR", testConsole.Output);
     }
 
     [Fact]
@@ -114,13 +132,13 @@ public class RateCommandTests
     }
 
     [Fact]
-    public async Task ExecuteAsync_WhenNoRatesReturned_PlainMode_WritesEmptyMessage()
+    public async Task ExecuteAsync_WhenNoRatesReturned_RichMode_WritesEmptyMessage()
     {
         CurrencyCode currency = new(24);
         _client.GetCurrentRateAsync(currency).Returns(Result.Success(new GetCurrentRate.Response([])));
         TestConsole testConsole = new TestConsole().Width(200);
         RateCommand command =
-            new(_client, _currencyResolver, testConsole, _aliasCatalog) { Currency = "24", Output = "plain" };
+            new(_client, _currencyResolver, testConsole, _aliasCatalog) { Currency = "24", Output = "rich" };
 
         await command.ExecuteAsync(new FakeInMemoryConsole());
 
@@ -151,7 +169,7 @@ public class RateCommandTests
             Result.Success(OnePoint(new DateOnly(2026, 8, 18), 1.1596m, 1.1597m)));
         TestConsole testConsole = new TestConsole().Width(200);
         RateCommand command =
-            new(_client, _currencyResolver, testConsole, _aliasCatalog) { Currency = "24" };
+            new(_client, _currencyResolver, testConsole, _aliasCatalog) { Currency = "24", IsOutputRedirected = () => false };
 
         await command.ExecuteAsync(new FakeInMemoryConsole());
 
@@ -167,7 +185,7 @@ public class RateCommandTests
             Result.Failure<GetCurrentRate.Response>(Error.Failure("Banguat.Transport", "boom")));
         TestConsole testConsole = new TestConsole().Width(200);
         RateCommand command =
-            new(_client, _currencyResolver, testConsole, _aliasCatalog) { Currency = "24" };
+            new(_client, _currencyResolver, testConsole, _aliasCatalog) { IsOutputRedirected = () => false, Currency = "24" };
 
         await command.ExecuteAsync(new FakeInMemoryConsole());
 
@@ -211,7 +229,7 @@ public class RateCommandTests
     {
         TestConsole testConsole = new TestConsole().Width(200);
         RateCommand command =
-            new(_client, _currencyResolver, testConsole, _aliasCatalog) { Currency = "USSD" };
+            new(_client, _currencyResolver, testConsole, _aliasCatalog) { IsOutputRedirected = () => false, Currency = "USSD" };
 
         await command.ExecuteAsync(new FakeInMemoryConsole());
 
