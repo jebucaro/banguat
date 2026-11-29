@@ -12,7 +12,7 @@ internal static class RateHistoryView
         SeriesStats? stats = SeriesStats.From(result.History.Select(p => (p.Date, p.Buy)).ToList());
         StatGrid? summary = stats is null
             ? null
-            : BuildSummary(stats, result.History, includeChange: result.History.Count > 1);
+            : BuildSummary(stats, result.History, result.History.Count > 1);
 
         return new Rows(BuildHeader(result, summary), BuildTable(result.History));
     }

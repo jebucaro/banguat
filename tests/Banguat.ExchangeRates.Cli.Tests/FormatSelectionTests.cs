@@ -57,8 +57,7 @@ public class FormatSelectionTests
     [Fact]
     public async Task Rate_WhenRedirectedAndNoOutputFlag_WritesToon()
     {
-        string stdOut = await CaptureStdOutAsync(
-            () => Rate(null, redirected: true).ExecuteAsync(new FakeInMemoryConsole()));
+        string stdOut = await CaptureStdOutAsync(() => Rate(null, true).ExecuteAsync(new FakeInMemoryConsole()));
 
         Assert.Contains("2026-08-18", stdOut);
         Assert.Contains("buy: 1.1596", stdOut);
@@ -69,8 +68,7 @@ public class FormatSelectionTests
     [Fact]
     public async Task Rate_WhenInteractiveAndNoOutputFlag_RendersRich()
     {
-        string stdOut = await CaptureStdOutAsync(
-            () => Rate(null, redirected: false).ExecuteAsync(new FakeInMemoryConsole()));
+        string stdOut = await CaptureStdOutAsync(() => Rate(null, false).ExecuteAsync(new FakeInMemoryConsole()));
 
         Assert.Empty(stdOut);
         Assert.Contains("Buy", _testConsole.Output);
@@ -82,8 +80,8 @@ public class FormatSelectionTests
         GetRateHistory.Response response = new(
             [new GetRateHistory.RatePoint(new DateOnly(2026, 8, 18), 1.1596m, 1.1597m)]);
 
-        string stdOut = await CaptureStdOutAsync(
-            () => History(null, true, response).ExecuteAsync(new FakeInMemoryConsole()));
+        string stdOut =
+            await CaptureStdOutAsync(() => History(null, true, response).ExecuteAsync(new FakeInMemoryConsole()));
 
         Assert.Contains("history[1]{date,buy,sell}:", stdOut);
     }
@@ -91,8 +89,8 @@ public class FormatSelectionTests
     [Fact]
     public async Task RateHistory_WhenEmptyAndToon_MatchesEncodedJsonPayload()
     {
-        string stdOut = await CaptureStdOutAsync(
-            () => History("toon", false, new GetRateHistory.Response([])).ExecuteAsync(new FakeInMemoryConsole()));
+        string stdOut = await CaptureStdOutAsync(() =>
+            History("toon", false, new GetRateHistory.Response([])).ExecuteAsync(new FakeInMemoryConsole()));
 
         string expected = OutputWriter.ToToon(new
         {
@@ -106,10 +104,7 @@ public class FormatSelectionTests
     {
         _client.GetAvailableCurrenciesAsync().Returns(Result.Success(new GetAvailableCurrencies.Response(
             [new GetAvailableCurrencies.CurrencyCatalogEntry(new CurrencyCode(24), "Euro")])));
-        CurrenciesCommand command = new(_client, _testConsole, _aliasCatalog)
-        {
-            IsOutputRedirected = () => true
-        };
+        CurrenciesCommand command = new(_client, _testConsole, _aliasCatalog) { IsOutputRedirected = () => true };
 
         string stdOut = await CaptureStdOutAsync(() => command.ExecuteAsync(new FakeInMemoryConsole()));
 
@@ -122,7 +117,7 @@ public class FormatSelectionTests
         Environment.ExitCode = 0;
         try
         {
-            await Rate("plain", redirected: false).ExecuteAsync(new FakeInMemoryConsole());
+            await Rate("plain", false).ExecuteAsync(new FakeInMemoryConsole());
 
             Assert.Equal(1, Environment.ExitCode);
             Assert.Contains("rich, toon, json", _testConsole.Output);
@@ -139,8 +134,8 @@ public class FormatSelectionTests
         Environment.ExitCode = 0;
         try
         {
-            string stdOut = await CaptureStdOutAsync(
-                () => Rate("toon", redirected: false, currency: "nope").ExecuteAsync(new FakeInMemoryConsole()));
+            string stdOut =
+                await CaptureStdOutAsync(() => Rate("toon", false, "nope").ExecuteAsync(new FakeInMemoryConsole()));
 
             Assert.StartsWith("error:", stdOut);
             Assert.Equal(1, Environment.ExitCode);

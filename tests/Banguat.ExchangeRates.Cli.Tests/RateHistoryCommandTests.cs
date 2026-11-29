@@ -158,7 +158,10 @@ public class RateHistoryCommandTests
             .Returns(Result.Failure<GetRateHistory.Response>(BanguatErrors.InvalidHistoryRange()));
         TestConsole testConsole = new TestConsole().Width(200);
         RateHistoryCommand command =
-            new(_client, _currencyResolver, testConsole, _aliasCatalog) { IsOutputRedirected = () => false, Since = since, From = from, To = to };
+            new(_client, _currencyResolver, testConsole, _aliasCatalog)
+            {
+                IsOutputRedirected = () => false, Since = since, From = from, To = to
+            };
 
         await command.ExecuteAsync(new FakeInMemoryConsole());
 
@@ -177,7 +180,10 @@ public class RateHistoryCommandTests
     {
         TestConsole testConsole = new TestConsole().Width(200);
         RateHistoryCommand command =
-            new(_client, _currencyResolver, testConsole, _aliasCatalog) { IsOutputRedirected = () => false, Since = "08/17/2026" };
+            new(_client, _currencyResolver, testConsole, _aliasCatalog)
+            {
+                IsOutputRedirected = () => false, Since = "08/17/2026"
+            };
 
         await command.ExecuteAsync(new FakeInMemoryConsole());
 
@@ -213,7 +219,10 @@ public class RateHistoryCommandTests
                 [new GetRateHistory.RatePoint(new DateOnly(2026, 8, 18), 1.1596m, 1.1597m)])));
         TestConsole testConsole = new TestConsole().Width(200);
         RateHistoryCommand command =
-            new(_client, _currencyResolver, testConsole, _aliasCatalog) { Since = "2026-08-01", Currency = "24", IsOutputRedirected = () => false };
+            new(_client, _currencyResolver, testConsole, _aliasCatalog)
+            {
+                Since = "2026-08-01", Currency = "24", IsOutputRedirected = () => false
+            };
 
         await command.ExecuteAsync(new FakeInMemoryConsole());
 
@@ -229,7 +238,10 @@ public class RateHistoryCommandTests
             Result.Failure<GetRateHistory.Response>(Error.Failure("Banguat.Transport", "boom")));
         TestConsole testConsole = new TestConsole().Width(200);
         RateHistoryCommand command =
-            new(_client, _currencyResolver, testConsole, _aliasCatalog) { IsOutputRedirected = () => false, Since = "2026-08-01", Currency = "24" };
+            new(_client, _currencyResolver, testConsole, _aliasCatalog)
+            {
+                IsOutputRedirected = () => false, Since = "2026-08-01", Currency = "24"
+            };
 
         await command.ExecuteAsync(new FakeInMemoryConsole());
 
@@ -263,7 +275,10 @@ public class RateHistoryCommandTests
     {
         TestConsole testConsole = new TestConsole().Width(200);
         RateHistoryCommand command =
-            new(_client, _currencyResolver, testConsole, _aliasCatalog) { IsOutputRedirected = () => false, Since = "2026-08-01", Currency = "USSD" };
+            new(_client, _currencyResolver, testConsole, _aliasCatalog)
+            {
+                IsOutputRedirected = () => false, Since = "2026-08-01", Currency = "USSD"
+            };
 
         await command.ExecuteAsync(new FakeInMemoryConsole());
 

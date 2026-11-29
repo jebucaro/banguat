@@ -10,7 +10,12 @@ using Spectre.Console;
 namespace Banguat.ExchangeRates.Cli.Commands;
 
 public sealed record RateResult(
-    DateOnly Date, int Currency, string? CurrencyAlias, decimal Buy, decimal Sell, string[] Help);
+    DateOnly Date,
+    int Currency,
+    string? CurrencyAlias,
+    decimal Buy,
+    decimal Sell,
+    string[] Help);
 
 public sealed record RateEmptyResult(int Currency, string? CurrencyAlias);
 

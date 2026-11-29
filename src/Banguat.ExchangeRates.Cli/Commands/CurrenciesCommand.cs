@@ -33,7 +33,8 @@ public sealed partial class CurrenciesCommand(
             return;
         }
 
-        if (!TryUnwrap(await client.GetAvailableCurrenciesAsync(), format, out GetAvailableCurrencies.Response response))
+        if (!TryUnwrap(await client.GetAvailableCurrenciesAsync(), format,
+                out GetAvailableCurrencies.Response response))
         {
             return;
         }

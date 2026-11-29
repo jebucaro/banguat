@@ -19,21 +19,21 @@ The CLI is distributed and run separately; it is not part of the deployment.
 The Azure side is split on purpose. This repo never creates or deletes the resource
 group or the registry, and never holds Azure names or IDs.
 
-| Owner | What |
-|---|---|
-| **Azure org setup** (OpenTofu, separate repo) | the resource group, its budget and access, the shared container registry, provider registration |
-| **This repo** (`aspire deploy`) | everything *inside* the resource group: Container Apps environment, Log Analytics, managed identity, the four container apps, plus AcrPull for that identity on the shared registry |
-| **Your machine** (user secrets) | subscription, region, resource group and registry names |
+| Owner                                         | What                                                                                                                                                                                |
+|-----------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| **Azure org setup** (OpenTofu, separate repo) | the resource group, its budget and access, the shared container registry, provider registration                                                                                     |
+| **This repo** (`aspire deploy`)               | everything *inside* the resource group: Container Apps environment, Log Analytics, managed identity, the four container apps, plus AcrPull for that identity on the shared registry |
+| **Your machine** (user secrets)               | subscription, region, resource group and registry names                                                                                                                             |
 
 ## 1. Prerequisites
 
-| Requirement | Detail |
-|-------------|--------|
-| **Resource group + registry** | Created by the Azure org setup. Ask its owner (or run `tofu output` there) for the resource group name and the `container_registry` name / resource group. |
-| **Azure CLI (`az`)** | Used to sign in; `aspire deploy` uses your `az login`. You need Owner on the resource group and AcrPush on the registry. |
-| **Aspire CLI** | 17+ (`aspire --version`). No `azd` needed. |
-| **Bicep** | Run `az bicep install` once before the first deploy. Otherwise `az` downloads it mid-deploy while two steps run in parallel, and one of them dies with `Text file busy`. |
-| **.NET 11 SDK + Docker** | To build the three project images. |
+| Requirement                   | Detail                                                                                                                                                                   |
+|-------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| **Resource group + registry** | Created by the Azure org setup. Ask its owner (or run `tofu output` there) for the resource group name and the `container_registry` name / resource group.               |
+| **Azure CLI (`az`)**          | Used to sign in; `aspire deploy` uses your `az login`. You need Owner on the resource group and AcrPush on the registry.                                                 |
+| **Aspire CLI**                | 17+ (`aspire --version`). No `azd` needed.                                                                                                                               |
+| **Bicep**                     | Run `az bicep install` once before the first deploy. Otherwise `az` downloads it mid-deploy while two steps run in parallel, and one of them dies with `Text file busy`. |
+| **.NET 11 SDK + Docker**      | To build the three project images.                                                                                                                                       |
 
 > `az` is the general Azure CLI (sign in, inspect, delete resources). `azd` (Azure
 > Developer CLI) is a separate app-deployment tool; this repo doesn't use it, because
@@ -74,8 +74,7 @@ aspire deploy
 
 This builds and pushes the api, gateway and mcpserver images to the shared registry (the
 cache runs the stock Valkey image, so nothing is built for it) and deploys all four apps
-into the resource group. At the end it prints the gateway URL
-(`https://gateway.<env>.<region>.azurecontainerapps.io`).
+into the resource group. At the end it prints the gateway URL (`https://gateway.<env>.<region>.azurecontainerapps.io`).
 
 Afterwards, a `tofu plan` in the Azure org repo should still say **No changes** (the
 deploy must not change the resource group or its tags).
@@ -105,10 +104,10 @@ shortly before the demo and tear down right after.
 
 - [ ] Deploy at least a day ahead and run the checks in section 5.
 - [ ] A minute before the talk, call `/api/...` and `/mcp` once each so no surface is
-      cold-starting live, and so rates are cached in Valkey (shields the demo from a
-      slow Banguat SOAP upstream).
+  cold-starting live, and so rates are cached in Valkey (shields the demo from a
+  slow Banguat SOAP upstream).
 - [ ] Optional: zero cold-start risk by setting `minReplicas: 1` on the HTTP apps in
-      `AppHost.cs` and redeploying (small idle cost while it runs).
+  `AppHost.cs` and redeploying (small idle cost while it runs).
 
 ## 7. Tear-down (keeps the resource group)
 

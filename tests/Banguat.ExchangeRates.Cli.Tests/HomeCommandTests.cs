@@ -50,8 +50,8 @@ public class HomeCommandTests
     [Fact]
     public async Task ExecuteAsync_Toon_WritesTabularQuickStart()
     {
-        string stdOut = await CaptureStdOutAsync(
-            async () => await Command("toon").ExecuteAsync(new FakeInMemoryConsole()));
+        string stdOut =
+            await CaptureStdOutAsync(async () => await Command("toon").ExecuteAsync(new FakeInMemoryConsole()));
 
         Assert.Contains("banguat:", stdOut);
         Assert.Contains("quickStart[4]{command,answers}:", stdOut);
@@ -60,8 +60,8 @@ public class HomeCommandTests
     [Fact]
     public async Task ExecuteAsync_Json_HasFourQuickStartItems()
     {
-        string stdOut = await CaptureStdOutAsync(
-            async () => await Command("json").ExecuteAsync(new FakeInMemoryConsole()));
+        string stdOut =
+            await CaptureStdOutAsync(async () => await Command("json").ExecuteAsync(new FakeInMemoryConsole()));
 
         JsonNode node = JsonNode.Parse(stdOut)!;
         Assert.Equal(4, node["quickStart"]!.AsArray().Count);

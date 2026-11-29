@@ -56,7 +56,7 @@ public class RateHistoryViewTests
     [Fact]
     public void Render_SeriesAcrossYears_KeepsTheYearInTheStats()
     {
-        string stats = string.Join('\n', Render([(1, 7.60m, 7.61m), (400, 7.70m, 7.71m)], width: 120).Split('\n').Take(5));
+        string stats = string.Join('\n', Render([(1, 7.60m, 7.61m), (400, 7.70m, 7.71m)], 120).Split('\n').Take(5));
 
         Assert.Contains("(2026-01-01)", stats);
         Assert.Contains("(2027-02-04)", stats);
@@ -102,9 +102,9 @@ public class RateHistoryViewTests
     public void Render_YearOfRows_KeepsEveryRow()
     {
         List<(int Day, decimal Buy, decimal Sell)> rows =
-            Enumerable.Range(1, 366).Select(i => (i, 7m + i / 1000m, 7m + i / 1000m)).ToList();
+            Enumerable.Range(1, 366).Select(i => (i, 7m + (i / 1000m), 7m + (i / 1000m))).ToList();
 
-        string output = Render(rows, width: 80);
+        string output = Render(rows, 80);
 
         Assert.Contains("2026-01-01", output);
         Assert.Contains("2027-01-01", output);

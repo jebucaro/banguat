@@ -169,7 +169,10 @@ public class RateCommandTests
             Result.Success(OnePoint(new DateOnly(2026, 8, 18), 1.1596m, 1.1597m)));
         TestConsole testConsole = new TestConsole().Width(200);
         RateCommand command =
-            new(_client, _currencyResolver, testConsole, _aliasCatalog) { Currency = "24", IsOutputRedirected = () => false };
+            new(_client, _currencyResolver, testConsole, _aliasCatalog)
+            {
+                Currency = "24", IsOutputRedirected = () => false
+            };
 
         await command.ExecuteAsync(new FakeInMemoryConsole());
 
@@ -185,7 +188,10 @@ public class RateCommandTests
             Result.Failure<GetCurrentRate.Response>(Error.Failure("Banguat.Transport", "boom")));
         TestConsole testConsole = new TestConsole().Width(200);
         RateCommand command =
-            new(_client, _currencyResolver, testConsole, _aliasCatalog) { IsOutputRedirected = () => false, Currency = "24" };
+            new(_client, _currencyResolver, testConsole, _aliasCatalog)
+            {
+                IsOutputRedirected = () => false, Currency = "24"
+            };
 
         await command.ExecuteAsync(new FakeInMemoryConsole());
 
@@ -229,7 +235,10 @@ public class RateCommandTests
     {
         TestConsole testConsole = new TestConsole().Width(200);
         RateCommand command =
-            new(_client, _currencyResolver, testConsole, _aliasCatalog) { IsOutputRedirected = () => false, Currency = "USSD" };
+            new(_client, _currencyResolver, testConsole, _aliasCatalog)
+            {
+                IsOutputRedirected = () => false, Currency = "USSD"
+            };
 
         await command.ExecuteAsync(new FakeInMemoryConsole());
 

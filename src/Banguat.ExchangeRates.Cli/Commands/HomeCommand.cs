@@ -15,7 +15,7 @@ public sealed record HomeInfo(string Version, string Description);
 public sealed record HomeResult(HomeInfo Banguat, IReadOnlyList<QuickStartItem> QuickStart);
 
 // The unnamed command, so running the CLI with no arguments lands here instead of CliFx's "pick a command" error.
-[Command(Description = HomeCommand.AppDescription)]
+[Command(Description = AppDescription)]
 public sealed partial class HomeCommand(IAnsiConsole console, ICurrencyAliasCatalog aliasCatalog)
     : BanguatCommandBase(console, aliasCatalog), ICommand
 {

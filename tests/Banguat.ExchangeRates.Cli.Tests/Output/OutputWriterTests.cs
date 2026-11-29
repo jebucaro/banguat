@@ -78,7 +78,7 @@ public class OutputWriterTests
     [Fact]
     public async Task WriteAsync_Rich_Throws()
     {
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(
-            () => OutputWriter.WriteAsync(new { count = 1 }, OutputFormat.Rich));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
+            OutputWriter.WriteAsync(new { count = 1 }, OutputFormat.Rich));
     }
 }

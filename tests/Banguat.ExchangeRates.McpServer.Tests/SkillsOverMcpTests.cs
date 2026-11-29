@@ -82,7 +82,9 @@ public partial class SkillsOverMcpTests
     {
         StdioClientTransport transport = new(new StdioClientTransportOptions
         {
-            Name = "banguat", Command = "dotnet", Arguments = [ServerAssembly, "--stdio"],
+            Name = "banguat",
+            Command = "dotnet",
+            Arguments = [ServerAssembly, "--stdio"],
             WorkingDirectory = Path.GetTempPath()
         });
 
@@ -90,9 +92,11 @@ public partial class SkillsOverMcpTests
     }
 
     // ReadSkillResourceAsync checks the URI, digest and size against the manifest before returning.
-    private static async Task<string> ReadSkillMdAsync(McpClient client, Skill skill, CancellationToken cancellationToken)
+    private static async Task<string> ReadSkillMdAsync(McpClient client, Skill skill,
+        CancellationToken cancellationToken)
     {
-        ReadResourceResult read = await client.ReadSkillResourceAsync(skill, SkillUri, cancellationToken: cancellationToken);
+        ReadResourceResult read =
+            await client.ReadSkillResourceAsync(skill, SkillUri, cancellationToken: cancellationToken);
 
         return Assert.IsType<TextResourceContents>(Assert.Single(read.Contents)).Text;
     }

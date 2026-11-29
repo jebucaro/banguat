@@ -12,7 +12,10 @@ namespace Banguat.ExchangeRates.Cli.Commands;
 public sealed record RateHistoryPoint(DateOnly Date, decimal Buy, decimal Sell);
 
 public sealed record RateHistoryResult(
-    int Currency, string? CurrencyAlias, int Count, IReadOnlyList<RateHistoryPoint> History);
+    int Currency,
+    string? CurrencyAlias,
+    int Count,
+    IReadOnlyList<RateHistoryPoint> History);
 
 [Command("rate history",
     Description = "Show a currency's rate history, either from a date to today (--since) or over a bounded " +

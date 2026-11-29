@@ -1,6 +1,7 @@
 # Command reference
 
-Examples use `banguat-exchangerates-cli`; from a source checkout use `dotnet run --project src/Banguat.ExchangeRates.Cli --`
+Examples use `banguat-exchangerates-cli`; from a source checkout use
+`dotnet run --project src/Banguat.ExchangeRates.Cli --`
 (note the `--`) instead. Running it with no arguments prints a short home view.
 
 ## Output formats
@@ -65,11 +66,13 @@ rate (e.g. some weekends) are simply absent.
 
 A Banguat numeric code (digits only) or a case-insensitive alias. A code Banguat doesn't publish (e.g. ISO `840`)
 fails with "Unknown currency", so an empty `rate` result for an accepted currency means no rate is published today.
-A near-miss alias gets a suggestion, e.g. `Unknown currency 'USB'. Did you mean: USD? Run 'currencies' to see all codes.`
+A near-miss alias gets a suggestion, e.g.
+`Unknown currency 'USB'. Did you mean: USD? Run 'currencies' to see all codes.`
 
 ## Errors
 
-One message and a non-zero exit code: `{ "error": "<message>" }` in `json`, `error: "<message>"` in `toon`, a red line in
+One message and a non-zero exit code: `{ "error": "<message>" }` in `json`, `error: "<message>"` in `toon`, a red line
+in
 `rich`. Argument-parsing errors (unknown option, malformed value) are always plain usage text, and `skill install` has
 no `--output`. If Banguat doesn't answer within about 10 seconds you get a service-unavailable error: retry, and don't
 change `--currency`.

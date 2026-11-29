@@ -131,7 +131,10 @@ public class CurrenciesCommandTests
     {
         TestConsole testConsole = new TestConsole().Width(200);
         CurrenciesCommand command =
-            new(_client, testConsole, new BundledCurrencyAliasCatalog()) { IsOutputRedirected = () => false, Output = "xml" };
+            new(_client, testConsole, new BundledCurrencyAliasCatalog())
+            {
+                IsOutputRedirected = () => false, Output = "xml"
+            };
 
         await command.ExecuteAsync(new FakeInMemoryConsole());
 
