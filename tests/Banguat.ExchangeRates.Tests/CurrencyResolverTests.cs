@@ -1,4 +1,5 @@
 using Banguat.ExchangeRates.Common;
+using Banguat.ExchangeRates.Common.Messaging;
 using Banguat.ExchangeRates.Features;
 using NSubstitute;
 
@@ -6,12 +7,14 @@ namespace Banguat.ExchangeRates.Tests;
 
 public class CurrencyResolverTests
 {
-    private readonly IBanguatExchangeRateClient _client = Substitute.For<IBanguatExchangeRateClient>();
+    private readonly IQueryHandler<GetAvailableCurrencies.Query, GetAvailableCurrencies.Response> _catalogHandler =
+        Substitute.For<IQueryHandler<GetAvailableCurrencies.Query, GetAvailableCurrencies.Response>>();
+
     private readonly CurrencyResolver _resolver;
 
     public CurrencyResolverTests()
     {
-        _resolver = new CurrencyResolver(_client, new BundledCurrencyAliasCatalog());
+        _resolver = new CurrencyResolver(_catalogHandler, new BundledCurrencyAliasCatalog());
     }
 
     private void GivenAvailableCurrencies(params int[] codes)
@@ -19,7 +22,8 @@ public class CurrencyResolverTests
         GetAvailableCurrencies.Response response = new(codes
             .Select(code => new GetAvailableCurrencies.CurrencyCatalogEntry(new CurrencyCode(code), $"Currency {code}"))
             .ToList());
-        _client.GetAvailableCurrenciesAsync(Arg.Any<CancellationToken>()).Returns(Result.Success(response));
+        _catalogHandler.Handle(Arg.Any<GetAvailableCurrencies.Query>(), Arg.Any<CancellationToken>())
+            .Returns(Result.Success(response));
     }
 
     [Theory]
@@ -32,7 +36,8 @@ public class CurrencyResolverTests
 
         Assert.True(result.IsSuccess);
         Assert.Equal(new CurrencyCode(2), result.Value);
-        await _client.DidNotReceive().GetAvailableCurrenciesAsync(Arg.Any<CancellationToken>());
+        await _catalogHandler.DidNotReceive()
+            .Handle(Arg.Any<GetAvailableCurrencies.Query>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -42,7 +47,8 @@ public class CurrencyResolverTests
 
         Assert.True(result.IsSuccess);
         Assert.Equal(new CurrencyCode(24), result.Value);
-        await _client.DidNotReceive().GetAvailableCurrenciesAsync(Arg.Any<CancellationToken>());
+        await _catalogHandler.DidNotReceive()
+            .Handle(Arg.Any<GetAvailableCurrencies.Query>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -77,13 +83,14 @@ public class CurrencyResolverTests
 
         Assert.True(result.IsFailure);
         Assert.Equal("Banguat.UnknownCurrency", result.Error.Code);
-        await _client.DidNotReceive().GetAvailableCurrenciesAsync(Arg.Any<CancellationToken>());
+        await _catalogHandler.DidNotReceive()
+            .Handle(Arg.Any<GetAvailableCurrencies.Query>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
     public async Task ResolveAsync_Should_ReturnUpstreamError_WhenCatalogTimesOut()
     {
-        _client.GetAvailableCurrenciesAsync(Arg.Any<CancellationToken>()).Returns(
+        _catalogHandler.Handle(Arg.Any<GetAvailableCurrencies.Query>(), Arg.Any<CancellationToken>()).Returns(
             Result.Failure<GetAvailableCurrencies.Response>(BanguatErrors.Timeout()));
 
         Result<CurrencyCode> result = await _resolver.ResolveAsync("99");
@@ -95,7 +102,7 @@ public class CurrencyResolverTests
     [Fact]
     public async Task ResolveAsync_Should_ReturnUpstreamError_WhenCatalogUnreachable()
     {
-        _client.GetAvailableCurrenciesAsync(Arg.Any<CancellationToken>()).Returns(
+        _catalogHandler.Handle(Arg.Any<GetAvailableCurrencies.Query>(), Arg.Any<CancellationToken>()).Returns(
             Result.Failure<GetAvailableCurrencies.Response>(BanguatErrors.TransportFailure()));
 
         Result<CurrencyCode> result = await _resolver.ResolveAsync("99");
@@ -107,7 +114,7 @@ public class CurrencyResolverTests
     [Fact]
     public async Task ResolveAsync_Should_FailOpen_WhenCatalogReturnsSoapFault()
     {
-        _client.GetAvailableCurrenciesAsync(Arg.Any<CancellationToken>()).Returns(
+        _catalogHandler.Handle(Arg.Any<GetAvailableCurrencies.Query>(), Arg.Any<CancellationToken>()).Returns(
             Result.Failure<GetAvailableCurrencies.Response>(BanguatErrors.SoapFault()));
 
         Result<CurrencyCode> result = await _resolver.ResolveAsync("99");
@@ -130,7 +137,8 @@ public class CurrencyResolverTests
 
         Assert.True(result.IsFailure);
         Assert.Equal("Banguat.UnknownCurrency", result.Error.Code);
-        await _client.DidNotReceive().GetAvailableCurrenciesAsync(Arg.Any<CancellationToken>());
+        await _catalogHandler.DidNotReceive()
+            .Handle(Arg.Any<GetAvailableCurrencies.Query>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -159,7 +167,7 @@ public class CurrencyResolverTests
 
         await _resolver.ResolveAsync("99", cts.Token);
 
-        await _client.Received(1).GetAvailableCurrenciesAsync(cts.Token);
+        await _catalogHandler.Received(1).Handle(Arg.Any<GetAvailableCurrencies.Query>(), cts.Token);
     }
 
     // Aliases are 3 letters, so nothing this long is an alias, a code or a plausible suggestion. Rejecting it up
@@ -168,7 +176,7 @@ public class CurrencyResolverTests
     public async Task ResolveAsync_Should_RejectOverlongInput_WithoutTouchingTheCatalog()
     {
         ICurrencyAliasCatalog catalog = Substitute.For<ICurrencyAliasCatalog>();
-        CurrencyResolver resolver = new(_client, catalog);
+        CurrencyResolver resolver = new(_catalogHandler, catalog);
 
         Result<CurrencyCode> result = await resolver.ResolveAsync(new string('U', 1_000_000));
 
@@ -176,6 +184,7 @@ public class CurrencyResolverTests
         Assert.Equal("Banguat.UnknownCurrency", result.Error.Code);
         Assert.True(result.Error.Description.Length < 100);
         Assert.Empty(catalog.ReceivedCalls());
-        await _client.DidNotReceive().GetAvailableCurrenciesAsync(Arg.Any<CancellationToken>());
+        await _catalogHandler.DidNotReceive()
+            .Handle(Arg.Any<GetAvailableCurrencies.Query>(), Arg.Any<CancellationToken>());
     }
 }

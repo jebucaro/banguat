@@ -1,4 +1,5 @@
 using Banguat.ExchangeRates.Cli.Commands;
+using Banguat.ExchangeRates.Features;
 using Spectre.Console.Testing;
 
 namespace Banguat.ExchangeRates.Cli.Tests;
@@ -10,7 +11,10 @@ public class CurrenciesViewTests
     {
         CurrenciesResult result = new(
             2,
-            [new CurrencyItem(24, "Euro", "EUR"), new CurrencyItem(22, "Bolívar [old]", null)],
+            [
+                new ListCurrencies.CurrencyEntry(24, "Euro", "EUR"),
+                new ListCurrencies.CurrencyEntry(22, "Bolívar [old]", null)
+            ],
             []);
         TestConsole console = new TestConsole().Width(100);
 

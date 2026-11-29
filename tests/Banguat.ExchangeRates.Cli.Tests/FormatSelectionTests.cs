@@ -13,7 +13,6 @@ namespace Banguat.ExchangeRates.Cli.Tests;
 public class FormatSelectionTests
 {
     private readonly IBanguatExchangeRateClient _client = Substitute.For<IBanguatExchangeRateClient>();
-    private readonly ICurrencyAliasCatalog _aliasCatalog = new BundledCurrencyAliasCatalog();
     private readonly TestConsole _testConsole = new TestConsole().Width(200);
 
     private static async Task<string> CaptureStdOutAsync(Func<ValueTask> action)
@@ -35,20 +34,20 @@ public class FormatSelectionTests
 
     private RateCommand Rate(string? output, bool redirected, string currency = "24")
     {
-        _client.GetCurrentRateAsync(new CurrencyCode(24)).Returns(Result.Success(new GetCurrentRate.Response(
-            [new GetCurrentRate.RatePoint(new DateOnly(2026, 8, 18), 1.1596m, 1.1597m)])));
-        return new RateCommand(_client, new CurrencyResolver(_client, _aliasCatalog), _testConsole, _aliasCatalog)
+        _client.LookupRateAsync("24").Returns(Result.Success(
+            new LookupRate.Response(24, "EUR", new DateOnly(2026, 8, 18), 1.1596m, 1.1597m)));
+        _client.LookupRateAsync("nope").Returns(
+            Result.Failure<LookupRate.Response>(BanguatErrors.UnknownCurrency("nope", null)));
+        return new RateCommand(_client, _testConsole)
         {
             Currency = currency, Output = output, IsOutputRedirected = () => redirected
         };
     }
 
-    private RateHistoryCommand History(string? output, bool redirected, GetRateHistory.Response response)
+    private RateHistoryCommand History(string? output, bool redirected, LookupRateHistory.Response response)
     {
-        _client.GetRateHistoryAsync(new CurrencyCode(24), new DateOnly(2026, 8, 1), null, null)
-            .Returns(Result.Success(response));
-        return new RateHistoryCommand(
-            _client, new CurrencyResolver(_client, _aliasCatalog), _testConsole, _aliasCatalog)
+        _client.LookupRateHistoryAsync("24", "2026-08-01", null, null).Returns(Result.Success(response));
+        return new RateHistoryCommand(_client, _testConsole)
         {
             Since = "2026-08-01", Currency = "24", Output = output, IsOutputRedirected = () => redirected
         };
@@ -77,8 +76,8 @@ public class FormatSelectionTests
     [Fact]
     public async Task RateHistory_WhenRedirected_WritesTabularToon()
     {
-        GetRateHistory.Response response = new(
-            [new GetRateHistory.RatePoint(new DateOnly(2026, 8, 18), 1.1596m, 1.1597m)]);
+        LookupRateHistory.Response response = new(
+            24, "EUR", 1, [new LookupRateHistory.RatePoint(new DateOnly(2026, 8, 18), 1.1596m, 1.1597m)]);
 
         string stdOut =
             await CaptureStdOutAsync(() => History(null, true, response).ExecuteAsync(new FakeInMemoryConsole()));
@@ -90,7 +89,8 @@ public class FormatSelectionTests
     public async Task RateHistory_WhenEmptyAndToon_MatchesEncodedJsonPayload()
     {
         string stdOut = await CaptureStdOutAsync(() =>
-            History("toon", false, new GetRateHistory.Response([])).ExecuteAsync(new FakeInMemoryConsole()));
+            History("toon", false, new LookupRateHistory.Response(24, "EUR", 0, []))
+                .ExecuteAsync(new FakeInMemoryConsole()));
 
         string expected = OutputWriter.ToToon(new
         {
@@ -102,9 +102,9 @@ public class FormatSelectionTests
     [Fact]
     public async Task Currencies_WhenRedirected_WritesTabularToon()
     {
-        _client.GetAvailableCurrenciesAsync().Returns(Result.Success(new GetAvailableCurrencies.Response(
-            [new GetAvailableCurrencies.CurrencyCatalogEntry(new CurrencyCode(24), "Euro")])));
-        CurrenciesCommand command = new(_client, _testConsole, _aliasCatalog) { IsOutputRedirected = () => true };
+        _client.ListCurrenciesAsync().Returns(Result.Success(
+            new ListCurrencies.Response(1, [new ListCurrencies.CurrencyEntry(24, "Euro", "EUR")])));
+        CurrenciesCommand command = new(_client, _testConsole) { IsOutputRedirected = () => true };
 
         string stdOut = await CaptureStdOutAsync(() => command.ExecuteAsync(new FakeInMemoryConsole()));
 

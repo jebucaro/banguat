@@ -1,4 +1,5 @@
 using Banguat.ExchangeRates.Cli.Output;
+using Banguat.ExchangeRates.Features;
 using Spectre.Console;
 using Spectre.Console.Rendering;
 
@@ -13,7 +14,7 @@ internal static class CurrenciesView
         table.AddColumn("[bold]Description[/]");
         table.AddColumn("[bold]Alias[/]");
 
-        foreach (CurrencyItem currency in result.Currencies)
+        foreach (ListCurrencies.CurrencyEntry currency in result.Currencies)
         {
             table.AddRow(
                 new Markup($"[yellow]{currency.Code}[/]"),

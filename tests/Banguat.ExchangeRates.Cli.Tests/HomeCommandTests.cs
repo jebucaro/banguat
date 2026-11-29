@@ -1,6 +1,5 @@
 using System.Text.Json.Nodes;
 using Banguat.ExchangeRates.Cli.Commands;
-using Banguat.ExchangeRates.Common;
 using CliFx.Infrastructure;
 using Spectre.Console.Testing;
 
@@ -13,7 +12,7 @@ public class HomeCommandTests
 
     private HomeCommand Command(string output)
     {
-        return new HomeCommand(_testConsole, new BundledCurrencyAliasCatalog()) { Output = output };
+        return new HomeCommand(_testConsole) { Output = output };
     }
 
     private static async Task<string> CaptureStdOutAsync(Func<Task> action)

@@ -9,17 +9,10 @@ public static class CurrencyArgument
         "Currency alias (e.g. \"usd\", \"eur\") or Banguat's own numeric code - NOT the ISO 4217 number " +
         "(USD is 2, not 840). See get_currencies. Defaults to \"usd\".";
 
-    public static async Task<CurrencyCode> ResolveAsync(
-        string currency, ICurrencyResolver currencyResolver, CancellationToken cancellationToken)
+    public static McpException ToException(Error error)
     {
-        Result<CurrencyCode> resolved = await currencyResolver.ResolveAsync(currency, cancellationToken);
-        if (resolved.IsFailure)
-        {
-            throw new McpException(resolved.Error.Type == ErrorType.NotFound
-                ? $"{resolved.Error.Description} Call get_currencies to see valid codes and aliases."
-                : resolved.Error.Description);
-        }
-
-        return resolved.Value;
+        return new McpException(error.Type == ErrorType.NotFound
+            ? $"{error.Description} Call get_currencies to see valid codes and aliases."
+            : error.Description);
     }
 }

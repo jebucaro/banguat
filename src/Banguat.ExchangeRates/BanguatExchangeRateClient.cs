@@ -5,58 +5,29 @@ using Banguat.ExchangeRates.Features;
 namespace Banguat.ExchangeRates;
 
 public sealed class BanguatExchangeRateClient(
-    IQueryHandler<GetCurrentUsdRate.Query, GetCurrentUsdRate.Response> getCurrentUsdRate,
-    IQueryHandler<GetCurrentUsdRateText.Query, GetCurrentUsdRateText.Response> getCurrentUsdRateText,
-    IQueryHandler<GetAvailableCurrencies.Query, GetAvailableCurrencies.Response> getAvailableCurrencies,
-    IQueryHandler<GetCurrentRate.Query, GetCurrentRate.Response> getCurrentRate,
-    IQueryHandler<GetUsdRateHistorySince.Query, GetUsdRateHistorySince.Response> getUsdRateHistorySince,
-    IQueryHandler<GetUsdRateHistory.Query, GetUsdRateHistory.Response> getUsdRateHistory,
-    IQueryHandler<GetRateHistory.Query, GetRateHistory.Response> getRateHistory)
+    IQueryHandler<ListCurrencies.Query, ListCurrencies.Response> listCurrencies,
+    IQueryHandler<LookupRate.Query, LookupRate.Response> lookupRate,
+    IQueryHandler<LookupRateHistory.Query, LookupRateHistory.Response> lookupRateHistory)
     : IBanguatExchangeRateClient
 {
-    public Task<Result<GetCurrentUsdRate.Response>> GetCurrentUsdRateAsync(
+    public Task<Result<ListCurrencies.Response>> ListCurrenciesAsync(CancellationToken cancellationToken = default)
+    {
+        return listCurrencies.Handle(new ListCurrencies.Query(), cancellationToken);
+    }
+
+    public Task<Result<LookupRate.Response>> LookupRateAsync(
+        string currency, CancellationToken cancellationToken = default)
+    {
+        return lookupRate.Handle(new LookupRate.Query(currency), cancellationToken);
+    }
+
+    public Task<Result<LookupRateHistory.Response>> LookupRateHistoryAsync(
+        string currency,
+        string? since = null,
+        string? from = null,
+        string? to = null,
         CancellationToken cancellationToken = default)
     {
-        return getCurrentUsdRate.Handle(new GetCurrentUsdRate.Query(), cancellationToken);
-    }
-
-    public Task<Result<GetCurrentUsdRateText.Response>> GetCurrentUsdRateTextAsync(
-        CancellationToken cancellationToken = default)
-    {
-        return getCurrentUsdRateText.Handle(new GetCurrentUsdRateText.Query(), cancellationToken);
-    }
-
-    public Task<Result<GetAvailableCurrencies.Response>> GetAvailableCurrenciesAsync(
-        CancellationToken cancellationToken = default)
-    {
-        return getAvailableCurrencies.Handle(new GetAvailableCurrencies.Query(), cancellationToken);
-    }
-
-    public Task<Result<GetCurrentRate.Response>> GetCurrentRateAsync(
-        CurrencyCode currency, CancellationToken cancellationToken = default)
-    {
-        return getCurrentRate.Handle(new GetCurrentRate.Query(currency), cancellationToken);
-    }
-
-    public Task<Result<GetUsdRateHistorySince.Response>> GetUsdRateHistorySinceAsync(
-        DateOnly since, CancellationToken cancellationToken = default)
-    {
-        return getUsdRateHistorySince.Handle(new GetUsdRateHistorySince.Query(since), cancellationToken);
-    }
-
-    public Task<Result<GetUsdRateHistory.Response>> GetUsdRateHistoryAsync(
-        DateOnly from, DateOnly to, CancellationToken cancellationToken = default)
-    {
-        return getUsdRateHistory.Handle(new GetUsdRateHistory.Query(from, to), cancellationToken);
-    }
-
-    public Task<Result<GetRateHistory.Response>> GetRateHistoryAsync(
-        CurrencyCode currency,
-        DateOnly? since = null,
-        DateOnly? from = null,
-        DateOnly? to = null,
-        CancellationToken cancellationToken = default)
-    {
-        return getRateHistory.Handle(new GetRateHistory.Query(currency, since, from, to), cancellationToken);
+        return lookupRateHistory.Handle(new LookupRateHistory.Query(currency, since, from, to), cancellationToken);
     }
 }

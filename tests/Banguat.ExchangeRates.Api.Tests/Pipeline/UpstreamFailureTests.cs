@@ -26,8 +26,8 @@ public sealed class UpstreamFailureTests : IDisposable
 
     private void GivenRateFails(Error error)
     {
-        _factory.Client.GetCurrentRateAsync(new CurrencyCode(2), Arg.Any<CancellationToken>())
-            .Returns(Result.Failure<GetCurrentRate.Response>(error));
+        _factory.Client.LookupRateAsync("usd", Arg.Any<CancellationToken>())
+            .Returns(Result.Failure<LookupRate.Response>(error));
     }
 
     private static async Task AssertGatewayProblemAsync(HttpResponseMessage response, int status, Error error)
@@ -74,7 +74,7 @@ public sealed class UpstreamFailureTests : IDisposable
     [Fact]
     public async Task GetRate_UnexpectedException_ReturnsGeneric500Problem()
     {
-        _factory.Client.GetCurrentRateAsync(new CurrencyCode(2), Arg.Any<CancellationToken>())
+        _factory.Client.LookupRateAsync("usd", Arg.Any<CancellationToken>())
             .ThrowsAsync(new InvalidOperationException("secret detail"));
 
         using HttpResponseMessage response = await _http.GetAsync("/v1/rates/usd");
@@ -85,16 +85,13 @@ public sealed class UpstreamFailureTests : IDisposable
     }
 
     [Fact]
-    public async Task GetRateHistory_CatalogTimesOutForUnaliasedCode_Returns504()
+    public async Task GetRateHistory_UpstreamTimeout_Returns504()
     {
-        _factory.Client.GetAvailableCurrenciesAsync(Arg.Any<CancellationToken>())
-            .Returns(Result.Failure<GetAvailableCurrencies.Response>(BanguatErrors.Timeout()));
+        _factory.Client.LookupRateHistoryAsync("28", "2026-08-01", null, null, Arg.Any<CancellationToken>())
+            .Returns(Result.Failure<LookupRateHistory.Response>(BanguatErrors.Timeout()));
 
         using HttpResponseMessage response = await _http.GetAsync("/v1/rates/28/history?since=2026-08-01");
 
         await AssertGatewayProblemAsync(response, StatusCodes.Status504GatewayTimeout, BanguatErrors.Timeout());
-        await _factory.Client.DidNotReceive().GetRateHistoryAsync(
-            Arg.Any<CurrencyCode>(), Arg.Any<DateOnly?>(), Arg.Any<DateOnly?>(), Arg.Any<DateOnly?>(),
-            Arg.Any<CancellationToken>());
     }
 }

@@ -1,4 +1,5 @@
 using Banguat.ExchangeRates.Cli.Commands;
+using Banguat.ExchangeRates.Features;
 using Spectre.Console.Testing;
 
 namespace Banguat.ExchangeRates.Cli.Tests;
@@ -8,9 +9,9 @@ public class RateHistoryViewTests
     private static string Render(IReadOnlyList<(int Day, decimal Buy, decimal Sell)> rows, int width = 100)
     {
         DateOnly start = new(2026, 1, 1);
-        List<RateHistoryPoint> points = rows
-            .Select(r => new RateHistoryPoint(start.AddDays(r.Day - 1), r.Buy, r.Sell)).ToList();
-        RateHistoryResult result = new(2, "USD", points.Count, points);
+        List<LookupRateHistory.RatePoint> points = rows
+            .Select(r => new LookupRateHistory.RatePoint(start.AddDays(r.Day - 1), r.Buy, r.Sell)).ToList();
+        LookupRateHistory.Response result = new(2, "USD", points.Count, points);
 
         TestConsole console = new TestConsole().Width(width);
         console.Write(RateHistoryView.Render(result));
@@ -40,7 +41,7 @@ public class RateHistoryViewTests
     {
         string[] lines = Render([(1, 7.60m, 7.61m), (2, 7.70m, 7.71m)]).Split('\n');
 
-        Assert.Single(lines, l => l.Contains('╭') && l.Trim().StartsWith("╭") && !l.Contains('┬'));
+        Assert.Single(lines, l => l.Contains('╭') && l.Trim().StartsWith('╭') && !l.Contains('┬'));
         Assert.Contains(lines, l => l.Contains("Average") && l.StartsWith('│'));
     }
 

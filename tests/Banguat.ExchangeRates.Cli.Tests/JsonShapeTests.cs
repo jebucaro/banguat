@@ -13,7 +13,6 @@ namespace Banguat.ExchangeRates.Cli.Tests;
 public class JsonShapeTests
 {
     private readonly IBanguatExchangeRateClient _client = Substitute.For<IBanguatExchangeRateClient>();
-    private readonly ICurrencyAliasCatalog _aliasCatalog = new BundledCurrencyAliasCatalog();
     private readonly TestConsole _testConsole = new TestConsole().Width(200);
 
     private static string Lines(params string[] lines)
@@ -40,17 +39,14 @@ public class JsonShapeTests
 
     private RateCommand RateCommand(string output)
     {
-        return new RateCommand(_client, new CurrencyResolver(_client, _aliasCatalog), _testConsole, _aliasCatalog)
-        {
-            Currency = "24", Output = output
-        };
+        return new RateCommand(_client, _testConsole) { Currency = "24", Output = output };
     }
 
     [Fact]
     public async Task Rate_Json_HasExactShape()
     {
-        _client.GetCurrentRateAsync(new CurrencyCode(24)).Returns(Result.Success(new GetCurrentRate.Response(
-            [new GetCurrentRate.RatePoint(new DateOnly(2026, 8, 18), 1.1596m, 1.1597m)])));
+        _client.LookupRateAsync("24").Returns(Result.Success(
+            new LookupRate.Response(24, "EUR", new DateOnly(2026, 8, 18), 1.1596m, 1.1597m)));
 
         string stdOut = await CaptureStdOutAsync(() => RateCommand("json").ExecuteAsync(new FakeInMemoryConsole()));
 
@@ -70,7 +66,7 @@ public class JsonShapeTests
     [Fact]
     public async Task Rate_NoData_Json_HasExactShape()
     {
-        _client.GetCurrentRateAsync(new CurrencyCode(24)).Returns(Result.Success(new GetCurrentRate.Response([])));
+        _client.LookupRateAsync("24").Returns(Result.Success(new LookupRate.Response(24, "EUR", null, null, null)));
 
         string stdOut = await CaptureStdOutAsync(() => RateCommand("json").ExecuteAsync(new FakeInMemoryConsole()));
 
@@ -80,11 +76,10 @@ public class JsonShapeTests
     [Fact]
     public async Task RateHistory_Json_HasExactShape()
     {
-        _client.GetRateHistoryAsync(new CurrencyCode(24), new DateOnly(2026, 8, 1), null, null).Returns(
-            Result.Success(new GetRateHistory.Response(
-                [new GetRateHistory.RatePoint(new DateOnly(2026, 8, 18), 1.1596m, 1.1597m)])));
-        RateHistoryCommand command = new(
-            _client, new CurrencyResolver(_client, _aliasCatalog), _testConsole, _aliasCatalog)
+        _client.LookupRateHistoryAsync("24", "2026-08-01", null, null).Returns(
+            Result.Success(new LookupRateHistory.Response(
+                24, "EUR", 1, [new LookupRateHistory.RatePoint(new DateOnly(2026, 8, 18), 1.1596m, 1.1597m)])));
+        RateHistoryCommand command = new(_client, _testConsole)
         {
             Since = "2026-08-01", Currency = "24", Output = "json"
         };
@@ -109,9 +104,9 @@ public class JsonShapeTests
     [Fact]
     public async Task Currencies_Json_HasExactShape()
     {
-        _client.GetAvailableCurrenciesAsync().Returns(Result.Success(new GetAvailableCurrencies.Response(
-            [new GetAvailableCurrencies.CurrencyCatalogEntry(new CurrencyCode(24), "Euro")])));
-        CurrenciesCommand command = new(_client, _testConsole, _aliasCatalog) { Output = "json" };
+        _client.ListCurrenciesAsync().Returns(Result.Success(
+            new ListCurrencies.Response(1, [new ListCurrencies.CurrencyEntry(24, "Euro", "EUR")])));
+        CurrenciesCommand command = new(_client, _testConsole) { Output = "json" };
 
         string stdOut = await CaptureStdOutAsync(() => command.ExecuteAsync(new FakeInMemoryConsole()));
 

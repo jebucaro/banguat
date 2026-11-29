@@ -1,4 +1,5 @@
 using System.Globalization;
+using Banguat.ExchangeRates.Common.Dates;
 
 namespace Banguat.ExchangeRates.Common;
 
@@ -84,6 +85,13 @@ public static class BanguatErrors
         return Error.Validation(
             "Banguat.InvalidHistoryRange",
             "Provide either a since date, or both from and to dates (not both, not neither).");
+    }
+
+    public static Error InvalidDate(string name, string value)
+    {
+        return Error.Validation(
+            "Banguat.InvalidDate",
+            $"Invalid value for '{name}': '{Echo(value)}' is not a valid date. Expected format {IsoDate.Format}.");
     }
 
     public static Error UnknownCurrency(string currency, string? suggestion)

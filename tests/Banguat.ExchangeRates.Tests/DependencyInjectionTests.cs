@@ -40,10 +40,10 @@ public class DependencyInjectionTests
 
         using ServiceProvider provider = services.BuildServiceProvider();
 
-        IQueryHandler<GetCurrentUsdRate.Query, GetCurrentUsdRate.Response> handler =
-            provider.GetRequiredService<IQueryHandler<GetCurrentUsdRate.Query, GetCurrentUsdRate.Response>>();
+        IQueryHandler<GetCurrentRate.Query, GetCurrentRate.Response> handler =
+            provider.GetRequiredService<IQueryHandler<GetCurrentRate.Query, GetCurrentRate.Response>>();
 
-        Assert.IsType<CachingDecorator.QueryHandler<GetCurrentUsdRate.Query, GetCurrentUsdRate.Response>>(handler);
+        Assert.IsType<CachingDecorator.QueryHandler<GetCurrentRate.Query, GetCurrentRate.Response>>(handler);
     }
 
     [Fact]
@@ -58,6 +58,26 @@ public class DependencyInjectionTests
         ICurrencyResolver resolver = scope.ServiceProvider.GetRequiredService<ICurrencyResolver>();
 
         Assert.IsType<CurrencyResolver>(resolver);
+    }
+
+    [Fact]
+    public async Task AddBanguatExchangeRates_Should_ResolveClientAndLookUpARate_ThroughTheWholeChain()
+    {
+        XDocument document = XDocument.Parse(
+            """<?xml version="1.0" encoding="utf-8"?><soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"><soap:Body><VariablesResponse xmlns="http://www.banguat.gob.gt/variables/ws/"><VariablesResult><CambioDia><Var><moneda>18</moneda><fecha>17/08/2026</fecha><venta>17.0271</venta><compra>17.0241</compra></Var></CambioDia><TotalItems>1</TotalItems></VariablesResult></VariablesResponse></soap:Body></soap:Envelope>""");
+        ServiceCollection services = new();
+        services.AddBanguatExchangeRates();
+        services.AddScoped<IBanguatSoapTransport>(_ => new FakeBanguatSoapTransport(Result.Success(document)));
+
+        using ServiceProvider provider = services.BuildServiceProvider(true);
+        using IServiceScope scope = provider.CreateScope();
+        IBanguatExchangeRateClient client = scope.ServiceProvider.GetRequiredService<IBanguatExchangeRateClient>();
+
+        Result<LookupRate.Response> result = await client.LookupRateAsync("18");
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(new DateOnly(2026, 8, 17), result.Value.Date);
+        Assert.Equal(17.0241m, result.Value.Buy);
     }
 
     [Fact]
@@ -186,11 +206,11 @@ public class DependencyInjectionTests
 
         using ServiceProvider provider = services.BuildServiceProvider();
 
-        IQueryHandler<GetCurrentUsdRateText.Query, GetCurrentUsdRateText.Response> handler =
-            provider.GetRequiredService<IQueryHandler<GetCurrentUsdRateText.Query, GetCurrentUsdRateText.Response>>();
+        IQueryHandler<GetAvailableCurrencies.Query, GetAvailableCurrencies.Response> handler =
+            provider.GetRequiredService<IQueryHandler<GetAvailableCurrencies.Query, GetAvailableCurrencies.Response>>();
 
-        await handler.Handle(new GetCurrentUsdRateText.Query(), CancellationToken.None);
+        await handler.Handle(new GetAvailableCurrencies.Query(), CancellationToken.None);
 
-        Assert.Contains(activities, a => a.GetTagItem("banguat.operation") as string == "GetCurrentUsdRateText");
+        Assert.Contains(activities, a => a.GetTagItem("banguat.operation") as string == "GetAvailableCurrencies");
     }
 }

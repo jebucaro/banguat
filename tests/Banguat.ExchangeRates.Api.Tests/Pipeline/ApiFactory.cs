@@ -10,7 +10,6 @@ using NSubstitute;
 
 namespace Banguat.ExchangeRates.Api.Tests.Pipeline;
 
-// Real API pipeline with the Banguat client substituted and an in-memory cache instead of Valkey.
 public sealed class ApiFactory : WebApplicationFactory<Program>
 {
     public IBanguatExchangeRateClient Client { get; } = Substitute.For<IBanguatExchangeRateClient>();

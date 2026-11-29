@@ -120,4 +120,23 @@ public class BanguatErrorsTests
 
         Assert.Equal("Unknown currency 'usd??FAKE?[31m'.", error.Description);
     }
+
+    [Fact]
+    public void InvalidDate_Should_BeValidationNamingTheParameterAndValue()
+    {
+        Error error = BanguatErrors.InvalidDate("since", "nope");
+
+        Assert.Equal("Banguat.InvalidDate", error.Code);
+        Assert.Equal(ErrorType.Validation, error.Type);
+        Assert.Equal(
+            "Invalid value for 'since': 'nope' is not a valid date. Expected format yyyy-MM-dd.", error.Description);
+    }
+
+    [Fact]
+    public void InvalidDate_Should_NotEchoALongValueVerbatim()
+    {
+        Error error = BanguatErrors.InvalidDate("since", new string('x', 5000));
+
+        Assert.True(error.Description.Length < 200);
+    }
 }

@@ -1,5 +1,6 @@
 using System.Globalization;
 using Banguat.ExchangeRates.Cli.Output;
+using Banguat.ExchangeRates.Common.Dates;
 using Spectre.Console;
 using Spectre.Console.Rendering;
 
@@ -26,7 +27,7 @@ internal static class RateView
         return new Rows(
             HeaderCard.Create(
                 HeaderCard.CurrencyLabel(result.Currency, result.CurrencyAlias),
-                result.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)),
+                result.Date.ToString(IsoDate.Format, CultureInfo.InvariantCulture)),
             values);
     }
 }

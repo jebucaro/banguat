@@ -1,6 +1,5 @@
 using System.Reflection;
 using Banguat.ExchangeRates.Cli.Output;
-using Banguat.ExchangeRates.Common;
 using CliFx;
 using CliFx.Binding;
 using CliFx.Infrastructure;
@@ -16,8 +15,8 @@ public sealed record HomeResult(HomeInfo Banguat, IReadOnlyList<QuickStartItem> 
 
 // The unnamed command, so running the CLI with no arguments lands here instead of CliFx's "pick a command" error.
 [Command(Description = AppDescription)]
-public sealed partial class HomeCommand(IAnsiConsole console, ICurrencyAliasCatalog aliasCatalog)
-    : BanguatCommandBase(console, aliasCatalog), ICommand
+public sealed partial class HomeCommand(IAnsiConsole console)
+    : BanguatCommandBase(console), ICommand
 {
     internal const string AppDescription = "Exchange rates from Guatemala's central bank (Banguat).";
 
@@ -49,7 +48,6 @@ public sealed partial class HomeCommand(IAnsiConsole console, ICurrencyAliasCata
         Console.Write(HomeView.Render(result));
     }
 
-    // Drops the "+commit" build metadata the SDK appends.
     private static string ReadVersion()
     {
         string? version = typeof(HomeCommand).Assembly

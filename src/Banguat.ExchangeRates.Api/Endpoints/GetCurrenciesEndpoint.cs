@@ -8,10 +8,6 @@ namespace Banguat.ExchangeRates.Api.Endpoints;
 
 public sealed class GetCurrenciesEndpoint : IEndpoint
 {
-    public sealed record CurrencyEntry(int Code, string Description, string? Alias);
-
-    public sealed record CurrenciesResponse(int Count, IReadOnlyList<CurrencyEntry> Currencies);
-
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
         app.MapGet("/currencies", HandleAsync)
@@ -22,21 +18,11 @@ public sealed class GetCurrenciesEndpoint : IEndpoint
             .ProducesProblem(StatusCodes.Status504GatewayTimeout);
     }
 
-    internal static async Task<Results<Ok<CurrenciesResponse>, ProblemHttpResult>> HandleAsync(
-        IBanguatExchangeRateClient client, ICurrencyAliasCatalog aliasCatalog, CancellationToken cancellationToken)
+    internal static async Task<Results<Ok<ListCurrencies.Response>, ProblemHttpResult>> HandleAsync(
+        IBanguatExchangeRateClient client, CancellationToken cancellationToken)
     {
-        Result<GetAvailableCurrencies.Response> result = await client.GetAvailableCurrenciesAsync(cancellationToken);
-        if (result.IsFailure)
-        {
-            return result.Error.ToProblem();
-        }
+        Result<ListCurrencies.Response> result = await client.ListCurrenciesAsync(cancellationToken);
 
-        // Ordered by code so the payload doesn't depend on SOAP's order.
-        List<CurrencyEntry> currencies = result.Value.Currencies
-            .OrderBy(c => c.Code.Value)
-            .Select(c => new CurrencyEntry(c.Code.Value, c.Description, aliasCatalog.GetAlias(c.Code)))
-            .ToList();
-
-        return TypedResults.Ok(new CurrenciesResponse(currencies.Count, currencies));
+        return result.IsFailure ? result.Error.ToProblem() : TypedResults.Ok(result.Value);
     }
 }

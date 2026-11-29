@@ -11,56 +11,33 @@ namespace Banguat.ExchangeRates.Api.Tests.Endpoints;
 public class GetCurrenciesEndpointTests
 {
     private readonly IBanguatExchangeRateClient _client = Substitute.For<IBanguatExchangeRateClient>();
-    private readonly ICurrencyAliasCatalog _aliasCatalog = new BundledCurrencyAliasCatalog();
 
     [Fact]
-    public async Task HandleAsync_ReturnsCurrenciesWithAliasAndCount()
+    public async Task HandleAsync_ReturnsTheListingAsIs()
     {
-        GetAvailableCurrencies.Response response = new(
-        [
-            new GetAvailableCurrencies.CurrencyCatalogEntry(new CurrencyCode(2), "Dólares de EE.UU."),
-            new GetAvailableCurrencies.CurrencyCatalogEntry(new CurrencyCode(1), "Quetzales")
-        ]);
-        _client.GetAvailableCurrenciesAsync(Arg.Any<CancellationToken>()).Returns(Result.Success(response));
+        ListCurrencies.Response response = new(
+            2,
+            [
+                new ListCurrencies.CurrencyEntry(1, "Quetzales", "GTQ"),
+                new ListCurrencies.CurrencyEntry(2, "Dólares", "USD")
+            ]);
+        _client.ListCurrenciesAsync(Arg.Any<CancellationToken>()).Returns(Result.Success(response));
 
-        Results<Ok<GetCurrenciesEndpoint.CurrenciesResponse>, ProblemHttpResult> result =
-            await GetCurrenciesEndpoint.HandleAsync(_client, _aliasCatalog, CancellationToken.None);
+        Results<Ok<ListCurrencies.Response>, ProblemHttpResult> result =
+            await GetCurrenciesEndpoint.HandleAsync(_client, CancellationToken.None);
 
-        Ok<GetCurrenciesEndpoint.CurrenciesResponse> ok =
-            Assert.IsType<Ok<GetCurrenciesEndpoint.CurrenciesResponse>>(result.Result);
-        Assert.Equal(2, ok.Value!.Count);
-        GetCurrenciesEndpoint.CurrencyEntry usd = Assert.Single(ok.Value.Currencies, c => c.Code == 2);
-        Assert.Equal("USD", usd.Alias, StringComparer.OrdinalIgnoreCase);
-    }
-
-    [Fact]
-    public async Task HandleAsync_OrdersCurrenciesByCode_SoThePayloadIsCanonical()
-    {
-        GetAvailableCurrencies.Response response = new(
-        [
-            new GetAvailableCurrencies.CurrencyCatalogEntry(new CurrencyCode(24), "Euros"),
-            new GetAvailableCurrencies.CurrencyCatalogEntry(new CurrencyCode(2), "Dólares de EE.UU."),
-            new GetAvailableCurrencies.CurrencyCatalogEntry(new CurrencyCode(1), "Quetzales")
-        ]);
-        _client.GetAvailableCurrenciesAsync(Arg.Any<CancellationToken>()).Returns(Result.Success(response));
-
-        Results<Ok<GetCurrenciesEndpoint.CurrenciesResponse>, ProblemHttpResult> result =
-            await GetCurrenciesEndpoint.HandleAsync(_client, _aliasCatalog, CancellationToken.None);
-
-        Ok<GetCurrenciesEndpoint.CurrenciesResponse> ok =
-            Assert.IsType<Ok<GetCurrenciesEndpoint.CurrenciesResponse>>(result.Result);
-        Assert.Equal([1, 2, 24], ok.Value!.Currencies.Select(c => c.Code));
+        Ok<ListCurrencies.Response> ok = Assert.IsType<Ok<ListCurrencies.Response>>(result.Result);
+        Assert.Equal(response, ok.Value);
     }
 
     [Fact]
     public async Task HandleAsync_TransportFailure_ReturnsProblem()
     {
-        _client.GetAvailableCurrenciesAsync(Arg.Any<CancellationToken>())
-            .Returns(Result.Failure<GetAvailableCurrencies.Response>(
-                Error.Failure("Banguat.TransportFailure", "boom")));
+        _client.ListCurrenciesAsync(Arg.Any<CancellationToken>())
+            .Returns(Result.Failure<ListCurrencies.Response>(Error.Failure("Banguat.TransportFailure", "boom")));
 
-        Results<Ok<GetCurrenciesEndpoint.CurrenciesResponse>, ProblemHttpResult> result =
-            await GetCurrenciesEndpoint.HandleAsync(_client, _aliasCatalog, CancellationToken.None);
+        Results<Ok<ListCurrencies.Response>, ProblemHttpResult> result =
+            await GetCurrenciesEndpoint.HandleAsync(_client, CancellationToken.None);
 
         ProblemHttpResult problem = Assert.IsType<ProblemHttpResult>(result.Result);
         Assert.Equal(StatusCodes.Status500InternalServerError, problem.StatusCode);

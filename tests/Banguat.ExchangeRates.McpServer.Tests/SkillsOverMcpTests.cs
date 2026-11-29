@@ -42,6 +42,7 @@ public partial class SkillsOverMcpTests
 
         string text = await ReadSkillMdAsync(client, skill, timeout.Token);
 
+        Assert.NotNull(skill.Resources.Entries);
         SkillResource entry = Assert.Single(skill.Resources.Entries, r => r.Uri == SkillUri);
         Assert.Equal(Encoding.UTF8.GetByteCount(text), entry.Size);
     }

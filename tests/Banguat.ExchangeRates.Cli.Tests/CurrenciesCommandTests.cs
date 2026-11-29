@@ -13,10 +13,9 @@ public class CurrenciesCommandTests
 {
     private readonly IBanguatExchangeRateClient _client = Substitute.For<IBanguatExchangeRateClient>();
 
-    private static GetAvailableCurrencies.Response OneCurrency()
+    private static ListCurrencies.Response OneCurrency()
     {
-        return new GetAvailableCurrencies.Response(
-            [new GetAvailableCurrencies.CurrencyCatalogEntry(new CurrencyCode(24), "Euro")]);
+        return new ListCurrencies.Response(1, [new ListCurrencies.CurrencyEntry(24, "Euro", "EUR")]);
     }
 
     // JSON mode writes to System.Console.Out directly (Spectre would wrap it), so these tests capture real stdout
@@ -41,10 +40,10 @@ public class CurrenciesCommandTests
     [Fact]
     public async Task ExecuteAsync_RichMode_RendersBorderlessTableWithCountAndHints()
     {
-        _client.GetAvailableCurrenciesAsync().Returns(Result.Success(OneCurrency()));
+        _client.ListCurrenciesAsync().Returns(Result.Success(OneCurrency()));
         TestConsole testConsole = new TestConsole().Width(200);
         CurrenciesCommand command =
-            new(_client, testConsole, new BundledCurrencyAliasCatalog()) { Output = "rich" };
+            new(_client, testConsole) { Output = "rich" };
 
         await command.ExecuteAsync(new FakeInMemoryConsole());
 
@@ -63,10 +62,10 @@ public class CurrenciesCommandTests
     [Fact]
     public async Task ExecuteAsync_RichMode_RendersDecoratedTableWithCaptionAndHintsPanel()
     {
-        _client.GetAvailableCurrenciesAsync().Returns(Result.Success(OneCurrency()));
+        _client.ListCurrenciesAsync().Returns(Result.Success(OneCurrency()));
         TestConsole testConsole = new TestConsole().Width(200);
         CurrenciesCommand command =
-            new(_client, testConsole, new BundledCurrencyAliasCatalog()) { Output = "rich" };
+            new(_client, testConsole) { Output = "rich" };
 
         await command.ExecuteAsync(new FakeInMemoryConsole());
 
@@ -81,10 +80,10 @@ public class CurrenciesCommandTests
     [Fact]
     public async Task ExecuteAsync_JsonMode_WritesStructuredPayload()
     {
-        _client.GetAvailableCurrenciesAsync().Returns(Result.Success(OneCurrency()));
+        _client.ListCurrenciesAsync().Returns(Result.Success(OneCurrency()));
         TestConsole testConsole = new TestConsole().Width(200);
         CurrenciesCommand command =
-            new(_client, testConsole, new BundledCurrencyAliasCatalog()) { Output = "json" };
+            new(_client, testConsole) { Output = "json" };
 
         string stdOut = await CaptureStdOutAsync(() => command.ExecuteAsync(new FakeInMemoryConsole()));
 
@@ -98,10 +97,10 @@ public class CurrenciesCommandTests
     [Fact]
     public async Task ExecuteAsync_WhenOutputNotSet_DefaultsToRich()
     {
-        _client.GetAvailableCurrenciesAsync().Returns(Result.Success(OneCurrency()));
+        _client.ListCurrenciesAsync().Returns(Result.Success(OneCurrency()));
         TestConsole testConsole = new TestConsole().Width(200);
         CurrenciesCommand command =
-            new(_client, testConsole, new BundledCurrencyAliasCatalog()) { IsOutputRedirected = () => false };
+            new(_client, testConsole) { IsOutputRedirected = () => false };
 
         await command.ExecuteAsync(new FakeInMemoryConsole());
 
@@ -115,11 +114,11 @@ public class CurrenciesCommandTests
     [Fact]
     public async Task ExecuteAsync_WhenClientFails_WritesErrorToOutput()
     {
-        _client.GetAvailableCurrenciesAsync().Returns(
-            Result.Failure<GetAvailableCurrencies.Response>(Error.Failure("Banguat.Transport", "boom")));
+        _client.ListCurrenciesAsync().Returns(
+            Result.Failure<ListCurrencies.Response>(Error.Failure("Banguat.Transport", "boom")));
         TestConsole testConsole = new TestConsole().Width(200);
         CurrenciesCommand command =
-            new(_client, testConsole, new BundledCurrencyAliasCatalog()) { IsOutputRedirected = () => false };
+            new(_client, testConsole) { IsOutputRedirected = () => false };
 
         await command.ExecuteAsync(new FakeInMemoryConsole());
 
@@ -131,32 +130,30 @@ public class CurrenciesCommandTests
     {
         TestConsole testConsole = new TestConsole().Width(200);
         CurrenciesCommand command =
-            new(_client, testConsole, new BundledCurrencyAliasCatalog())
-            {
-                IsOutputRedirected = () => false, Output = "xml"
-            };
+            new(_client, testConsole) { IsOutputRedirected = () => false, Output = "xml" };
 
         await command.ExecuteAsync(new FakeInMemoryConsole());
 
         Assert.Contains("rich, toon, json", testConsole.Output);
     }
 
-    private static GetAvailableCurrencies.Response TwoCurrencies()
+    private static ListCurrencies.Response TwoCurrencies()
     {
-        return new GetAvailableCurrencies.Response(
-        [
-            new GetAvailableCurrencies.CurrencyCatalogEntry(new CurrencyCode(1), "Quetzales"),
-            new GetAvailableCurrencies.CurrencyCatalogEntry(new CurrencyCode(2), "Dólares de EE.UU.")
-        ]);
+        return new ListCurrencies.Response(
+            2,
+            [
+                new ListCurrencies.CurrencyEntry(1, "Quetzales", "GTQ"),
+                new ListCurrencies.CurrencyEntry(2, "Dólares de EE.UU.", "USD")
+            ]);
     }
 
     [Fact]
     public async Task ExecuteAsync_JsonMode_WhenCurrencyHasKnownAlias_IncludesAlias()
     {
-        _client.GetAvailableCurrenciesAsync().Returns(Result.Success(TwoCurrencies()));
+        _client.ListCurrenciesAsync().Returns(Result.Success(TwoCurrencies()));
         TestConsole testConsole = new TestConsole().Width(200);
         CurrenciesCommand command =
-            new(_client, testConsole, new BundledCurrencyAliasCatalog()) { Output = "json" };
+            new(_client, testConsole) { Output = "json" };
 
         string stdOut = await CaptureStdOutAsync(() => command.ExecuteAsync(new FakeInMemoryConsole()));
 

@@ -1,10 +1,13 @@
 using System.Globalization;
 using Banguat.ExchangeRates.Common;
+using Banguat.ExchangeRates.Common.Messaging;
 using Banguat.ExchangeRates.Features;
 
 namespace Banguat.ExchangeRates;
 
-public sealed class CurrencyResolver(IBanguatExchangeRateClient client, ICurrencyAliasCatalog aliasCatalog)
+public sealed class CurrencyResolver(
+    IQueryHandler<GetAvailableCurrencies.Query, GetAvailableCurrencies.Response> availableCurrencies,
+    ICurrencyAliasCatalog aliasCatalog)
     : ICurrencyResolver
 {
     private const int MaxSuggestDistance = 2;
@@ -46,7 +49,7 @@ public sealed class CurrencyResolver(IBanguatExchangeRateClient client, ICurrenc
         }
 
         Result<GetAvailableCurrencies.Response> available =
-            await client.GetAvailableCurrenciesAsync(cancellationToken);
+            await availableCurrencies.Handle(new GetAvailableCurrencies.Query(), cancellationToken);
 
         if (available.IsFailure)
         {

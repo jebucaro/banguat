@@ -13,17 +13,21 @@ namespace Banguat.ExchangeRates.Cli.Tests;
 public class RateCommandTests
 {
     private readonly IBanguatExchangeRateClient _client = Substitute.For<IBanguatExchangeRateClient>();
-    private readonly ICurrencyAliasCatalog _aliasCatalog = new BundledCurrencyAliasCatalog();
-    private readonly ICurrencyResolver _currencyResolver;
+    private readonly TestConsole _testConsole = new TestConsole().Width(200);
 
-    public RateCommandTests()
+    private static LookupRate.Response Euro(decimal buy = 1.1596m, decimal sell = 1.1597m)
     {
-        _currencyResolver = new CurrencyResolver(_client, _aliasCatalog);
+        return new LookupRate.Response(24, "EUR", new DateOnly(2026, 8, 18), buy, sell);
     }
 
-    private static GetCurrentRate.Response OnePoint(DateOnly date, decimal buy, decimal sell)
+    private void GivenLookup(string currency, LookupRate.Response response)
     {
-        return new GetCurrentRate.Response([new GetCurrentRate.RatePoint(date, buy, sell)]);
+        _client.LookupRateAsync(currency).Returns(Result.Success(response));
+    }
+
+    private void GivenLookupFails(string currency, Error error)
+    {
+        _client.LookupRateAsync(currency).Returns(Result.Failure<LookupRate.Response>(error));
     }
 
     // JSON mode writes to System.Console.Out directly (Spectre would wrap it), so these tests capture real stdout
@@ -46,73 +50,41 @@ public class RateCommandTests
     }
 
     [Fact]
-    public async Task ExecuteAsync_RichMode_RendersRateTableAndHint()
+    public async Task ExecuteAsync_RichMode_RendersRateAndHint()
     {
-        CurrencyCode currency = new(24);
-        _client.GetCurrentRateAsync(currency).Returns(
-            Result.Success(OnePoint(new DateOnly(2026, 8, 18), 1.1596m, 1.1597m)));
-        TestConsole testConsole = new TestConsole().Width(200);
-        RateCommand command =
-            new(_client, _currencyResolver, testConsole, _aliasCatalog) { Currency = "24", Output = "rich" };
+        GivenLookup("24", Euro());
+        RateCommand command = new(_client, _testConsole) { Currency = "24", Output = "rich" };
 
         await command.ExecuteAsync(new FakeInMemoryConsole());
 
-        await _client.Received(1).GetCurrentRateAsync(currency);
-        Assert.Contains("2026-08-18", testConsole.Output);
-        Assert.Contains("24", testConsole.Output);
-        Assert.Contains(1.1596m.ToString(CultureInfo.InvariantCulture), testConsole.Output);
-        Assert.Contains("Next steps:", testConsole.Output);
-        Assert.Contains("→ rate history --since <date> --currency EUR", testConsole.Output);
+        Assert.Contains("2026-08-18", _testConsole.Output);
+        Assert.Contains("24", _testConsole.Output);
+        Assert.Contains(1.1596m.ToString(CultureInfo.InvariantCulture), _testConsole.Output);
+        Assert.Contains("Next steps:", _testConsole.Output);
+        Assert.Contains("→ rate history --since <date> --currency EUR", _testConsole.Output);
     }
 
     [Fact]
     public async Task ExecuteAsync_CurrencyWithoutAlias_HintFallsBackToTheNumericCode()
     {
-        CurrencyCode currency = new(22);
-        _client.GetAvailableCurrenciesAsync(Arg.Any<CancellationToken>()).Returns(Result.Success(
-            new GetAvailableCurrencies.Response(
-                [new GetAvailableCurrencies.CurrencyCatalogEntry(currency, "Bolivares Venezolanos")])));
-        _client.GetCurrentRateAsync(currency).Returns(
-            Result.Success(OnePoint(new DateOnly(2026, 8, 18), 2144.6m, 2150m)));
-        TestConsole testConsole = new TestConsole().Width(200);
-        RateCommand command =
-            new(_client, _currencyResolver, testConsole, _aliasCatalog) { Currency = "22", Output = "rich" };
+        GivenLookup("22", new LookupRate.Response(22, null, new DateOnly(2026, 8, 18), 2144.6m, 2150m));
+        RateCommand command = new(_client, _testConsole) { Currency = "22", Output = "rich" };
 
         await command.ExecuteAsync(new FakeInMemoryConsole());
 
-        Assert.Contains("rate history --since <date> --currency 22", testConsole.Output);
+        Assert.Contains("rate history --since <date> --currency 22", _testConsole.Output);
     }
 
     [Fact]
-    public async Task ExecuteAsync_RichMode_RendersDecoratedTableWithHintsPanel()
+    public async Task ExecuteAsync_JsonMode_WritesStructuredPayloadWithAlias()
     {
-        CurrencyCode currency = new(24);
-        _client.GetCurrentRateAsync(currency).Returns(
-            Result.Success(OnePoint(new DateOnly(2026, 8, 18), 1.1596m, 1.1597m)));
-        TestConsole testConsole = new TestConsole().Width(200);
-        RateCommand command =
-            new(_client, _currencyResolver, testConsole, _aliasCatalog) { Currency = "24", Output = "rich" };
-
-        await command.ExecuteAsync(new FakeInMemoryConsole());
-
-        Assert.Contains("2026-08-18", testConsole.Output);
-        Assert.Contains("Next steps", testConsole.Output);
-        Assert.Contains("rate history --since <date> --currency EUR", testConsole.Output);
-    }
-
-    [Fact]
-    public async Task ExecuteAsync_JsonMode_WritesStructuredPayload()
-    {
-        CurrencyCode currency = new(24);
-        _client.GetCurrentRateAsync(currency).Returns(
-            Result.Success(OnePoint(new DateOnly(2026, 8, 18), 1.1596m, 1.1597m)));
-        TestConsole testConsole = new TestConsole().Width(200);
-        RateCommand command =
-            new(_client, _currencyResolver, testConsole, _aliasCatalog) { Currency = "24", Output = "json" };
+        GivenLookup("24", Euro());
+        RateCommand command = new(_client, _testConsole) { Currency = "24", Output = "json" };
 
         string stdOut = await CaptureStdOutAsync(() => command.ExecuteAsync(new FakeInMemoryConsole()));
 
         Assert.Contains("\"currency\": 24", stdOut);
+        Assert.Contains("\"currencyAlias\": \"EUR\"", stdOut);
         Assert.Contains("\"buy\": 1.1596", stdOut);
         Assert.Contains("\"help\"", stdOut);
     }
@@ -120,39 +92,30 @@ public class RateCommandTests
     [Fact]
     public async Task ExecuteAsync_WhenCurrencyNotSet_DefaultsToUsd()
     {
-        CurrencyCode usd = new(2);
-        _client.GetCurrentRateAsync(usd).Returns(
-            Result.Success(OnePoint(new DateOnly(2026, 8, 18), 7.6m, 7.6m)));
-        TestConsole testConsole = new TestConsole().Width(200);
-        RateCommand command = new(_client, _currencyResolver, testConsole, _aliasCatalog);
+        GivenLookup("2", new LookupRate.Response(2, "USD", new DateOnly(2026, 8, 18), 7.6m, 7.6m));
+        RateCommand command = new(_client, _testConsole);
 
         await command.ExecuteAsync(new FakeInMemoryConsole());
 
-        await _client.Received(1).GetCurrentRateAsync(usd);
+        await _client.Received(1).LookupRateAsync("2");
     }
 
     [Fact]
-    public async Task ExecuteAsync_WhenNoRatesReturned_RichMode_WritesEmptyMessage()
+    public async Task ExecuteAsync_WhenNoRatePublished_RichMode_WritesEmptyMessage()
     {
-        CurrencyCode currency = new(24);
-        _client.GetCurrentRateAsync(currency).Returns(Result.Success(new GetCurrentRate.Response([])));
-        TestConsole testConsole = new TestConsole().Width(200);
-        RateCommand command =
-            new(_client, _currencyResolver, testConsole, _aliasCatalog) { Currency = "24", Output = "rich" };
+        GivenLookup("24", new LookupRate.Response(24, "EUR", null, null, null));
+        RateCommand command = new(_client, _testConsole) { Currency = "24", Output = "rich" };
 
         await command.ExecuteAsync(new FakeInMemoryConsole());
 
-        Assert.Contains("No rate data available for today.", testConsole.Output);
+        Assert.Contains("No rate data available for today.", _testConsole.Output);
     }
 
     [Fact]
-    public async Task ExecuteAsync_WhenNoRatesReturned_JsonMode_OmitsRateFields()
+    public async Task ExecuteAsync_WhenNoRatePublished_JsonMode_OmitsRateFields()
     {
-        CurrencyCode currency = new(24);
-        _client.GetCurrentRateAsync(currency).Returns(Result.Success(new GetCurrentRate.Response([])));
-        TestConsole testConsole = new TestConsole().Width(200);
-        RateCommand command =
-            new(_client, _currencyResolver, testConsole, _aliasCatalog) { Currency = "24", Output = "json" };
+        GivenLookup("24", new LookupRate.Response(24, "EUR", null, null, null));
+        RateCommand command = new(_client, _testConsole) { Currency = "24", Output = "json" };
 
         string stdOut = await CaptureStdOutAsync(() => command.ExecuteAsync(new FakeInMemoryConsole()));
 
@@ -164,98 +127,44 @@ public class RateCommandTests
     [Fact]
     public async Task ExecuteAsync_WhenOutputNotSet_DefaultsToRich()
     {
-        CurrencyCode currency = new(24);
-        _client.GetCurrentRateAsync(currency).Returns(
-            Result.Success(OnePoint(new DateOnly(2026, 8, 18), 1.1596m, 1.1597m)));
-        TestConsole testConsole = new TestConsole().Width(200);
-        RateCommand command =
-            new(_client, _currencyResolver, testConsole, _aliasCatalog)
-            {
-                Currency = "24", IsOutputRedirected = () => false
-            };
+        GivenLookup("24", Euro());
+        RateCommand command = new(_client, _testConsole) { Currency = "24", IsOutputRedirected = () => false };
 
         await command.ExecuteAsync(new FakeInMemoryConsole());
 
-        Assert.Contains("2026-08-18", testConsole.Output);
-        Assert.Contains("Next steps", testConsole.Output);
+        Assert.Contains("2026-08-18", _testConsole.Output);
+        Assert.Contains("Next steps", _testConsole.Output);
     }
 
     [Fact]
     public async Task ExecuteAsync_WhenClientFails_WritesErrorToOutput()
     {
-        CurrencyCode currency = new(24);
-        _client.GetCurrentRateAsync(currency).Returns(
-            Result.Failure<GetCurrentRate.Response>(Error.Failure("Banguat.Transport", "boom")));
-        TestConsole testConsole = new TestConsole().Width(200);
-        RateCommand command =
-            new(_client, _currencyResolver, testConsole, _aliasCatalog)
-            {
-                IsOutputRedirected = () => false, Currency = "24"
-            };
+        GivenLookupFails("24", Error.Failure("Banguat.Transport", "boom"));
+        RateCommand command = new(_client, _testConsole) { Currency = "24", IsOutputRedirected = () => false };
 
         await command.ExecuteAsync(new FakeInMemoryConsole());
 
-        Assert.Contains("boom", testConsole.Output);
+        Assert.Contains("boom", _testConsole.Output);
     }
 
     [Fact]
-    public async Task ExecuteAsync_WhenCurrencyIsAlias_ResolvesToNumericCodeAndEchoesAlias()
+    public async Task ExecuteAsync_WhenCurrencyIsUnknown_WritesErrorWithSuggestionAndCurrenciesHint()
     {
-        CurrencyCode usd = new(2);
-        _client.GetCurrentRateAsync(usd).Returns(
-            Result.Success(OnePoint(new DateOnly(2026, 8, 18), 7.6215m, 7.6217m)));
-        TestConsole testConsole = new TestConsole().Width(200);
-        RateCommand command =
-            new(_client, _currencyResolver, testConsole, _aliasCatalog) { Currency = "USD", Output = "json" };
-
-        string stdOut = await CaptureStdOutAsync(() => command.ExecuteAsync(new FakeInMemoryConsole()));
-
-        await _client.Received(1).GetCurrentRateAsync(usd);
-        Assert.Contains("\"currency\": 2", stdOut);
-        Assert.Contains("\"currencyAlias\": \"USD\"", stdOut);
-    }
-
-    [Fact]
-    public async Task ExecuteAsync_WhenCurrencyIsNumeric_EchoesKnownAliasAnyway()
-    {
-        CurrencyCode usd = new(2);
-        _client.GetCurrentRateAsync(usd).Returns(
-            Result.Success(OnePoint(new DateOnly(2026, 8, 18), 7.6215m, 7.6217m)));
-        TestConsole testConsole = new TestConsole().Width(200);
-        RateCommand command =
-            new(_client, _currencyResolver, testConsole, _aliasCatalog) { Currency = "2", Output = "json" };
-
-        string stdOut = await CaptureStdOutAsync(() => command.ExecuteAsync(new FakeInMemoryConsole()));
-
-        Assert.Contains("\"currencyAlias\": \"USD\"", stdOut);
-    }
-
-    [Fact]
-    public async Task ExecuteAsync_WhenCurrencyIsUnknownAlias_WritesErrorWithSuggestion()
-    {
-        TestConsole testConsole = new TestConsole().Width(200);
-        RateCommand command =
-            new(_client, _currencyResolver, testConsole, _aliasCatalog)
-            {
-                IsOutputRedirected = () => false, Currency = "USSD"
-            };
+        GivenLookupFails("USSD", BanguatErrors.UnknownCurrency("USSD", "USD"));
+        RateCommand command = new(_client, _testConsole) { Currency = "USSD", IsOutputRedirected = () => false };
 
         await command.ExecuteAsync(new FakeInMemoryConsole());
 
-        await _client.DidNotReceive().GetCurrentRateAsync(Arg.Any<CurrencyCode>());
-        Assert.Contains("Unknown currency 'USSD'", testConsole.Output);
-        Assert.Contains("USD", testConsole.Output);
+        Assert.Contains("Unknown currency 'USSD'", _testConsole.Output);
+        Assert.Contains("USD", _testConsole.Output);
+        Assert.Contains("Run 'currencies'", _testConsole.Output);
     }
 
     [Fact]
     public async Task ExecuteAsync_WhenNumericCodeIsNotInCatalog_WritesJsonErrorWithIsoHint()
     {
-        _client.GetAvailableCurrenciesAsync(Arg.Any<CancellationToken>()).Returns(Result.Success(
-            new GetAvailableCurrencies.Response(
-                [new GetAvailableCurrencies.CurrencyCatalogEntry(new CurrencyCode(2), "Dólares de EE.UU.")])));
-        TestConsole testConsole = new TestConsole().Width(200);
-        RateCommand command =
-            new(_client, _currencyResolver, testConsole, _aliasCatalog) { Currency = "840", Output = "json" };
+        GivenLookupFails("840", BanguatErrors.UnknownCurrencyCode(840));
+        RateCommand command = new(_client, _testConsole) { Currency = "840", Output = "json" };
 
         string output = await CaptureStdOutAsync(() => command.ExecuteAsync(new FakeInMemoryConsole()));
 
@@ -265,35 +174,17 @@ public class RateCommandTests
     }
 
     [Fact]
-    public async Task ExecuteAsync_WhenCatalogTimesOut_WritesUpstreamErrorWithoutHint()
+    public async Task ExecuteAsync_WhenRateTimesOut_WritesGenericErrorWithoutHintAndSetsExitCode()
     {
-        _client.GetAvailableCurrenciesAsync(Arg.Any<CancellationToken>()).Returns(
-            Result.Failure<GetAvailableCurrencies.Response>(BanguatErrors.Timeout()));
-        TestConsole testConsole = new TestConsole().Width(200);
-        RateCommand command =
-            new(_client, _currencyResolver, testConsole, _aliasCatalog) { Currency = "28", Output = "json" };
-
-        string output = await CaptureStdOutAsync(() => command.ExecuteAsync(new FakeInMemoryConsole()));
-
-        Assert.Contains(BanguatErrors.Timeout().Description, output);
-        Assert.DoesNotContain("Run 'currencies'", output);
-        await _client.DidNotReceive().GetCurrentRateAsync(Arg.Any<CurrencyCode>(), Arg.Any<CancellationToken>());
-    }
-
-    [Fact]
-    public async Task ExecuteAsync_WhenRateTimesOut_WritesGenericErrorAndSetsExitCode()
-    {
-        _client.GetCurrentRateAsync(new CurrencyCode(2), Arg.Any<CancellationToken>())
-            .Returns(Result.Failure<GetCurrentRate.Response>(BanguatErrors.Timeout()));
-        TestConsole testConsole = new TestConsole().Width(200);
-        RateCommand command =
-            new(_client, _currencyResolver, testConsole, _aliasCatalog) { Currency = "USD", Output = "json" };
+        GivenLookupFails("USD", BanguatErrors.Timeout());
+        RateCommand command = new(_client, _testConsole) { Currency = "USD", Output = "json" };
         Environment.ExitCode = 0;
         try
         {
             string output = await CaptureStdOutAsync(() => command.ExecuteAsync(new FakeInMemoryConsole()));
 
             Assert.Contains(BanguatErrors.Timeout().Description, output);
+            Assert.DoesNotContain("Run 'currencies'", output);
             Assert.Equal(1, Environment.ExitCode);
         }
         finally

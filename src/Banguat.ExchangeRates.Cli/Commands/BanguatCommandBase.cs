@@ -1,4 +1,3 @@
-using System.Globalization;
 using Banguat.ExchangeRates.Cli.Output;
 using Banguat.ExchangeRates.Common;
 using CliFx.Binding;
@@ -6,10 +5,15 @@ using Spectre.Console;
 
 namespace Banguat.ExchangeRates.Cli.Commands;
 
-public abstract class BanguatCommandBase(
-    IAnsiConsole console,
-    ICurrencyAliasCatalog aliasCatalog)
+public abstract class BanguatCommandBase(IAnsiConsole console)
 {
+    protected const string DefaultCurrency = "2";
+
+    protected const string CurrencyOptionDescription =
+        "Currency code or alias (see 'currencies'). Defaults to 2 (USD).";
+
+    private const string CurrenciesHint = "Run 'currencies' to see all codes.";
+
     [CommandOption("output", 'o',
         Description = "Output format: rich, toon, or json. Defaults to rich in a terminal and toon when piped.")]
     public string? Output { get; set; }
@@ -39,40 +43,6 @@ public abstract class BanguatCommandBase(
         return true;
     }
 
-    protected bool TryParseDate(string optionName, string value, OutputFormat format, out DateOnly date)
-    {
-        if (DateOnly.TryParseExact(
-                value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out date))
-        {
-            return true;
-        }
-
-        Fail(
-            $"Invalid value for --{optionName}: '{value}' is not a valid date. Expected format yyyy-MM-dd.",
-            format);
-        return false;
-    }
-
-    protected string? GetAliasFor(CurrencyCode code)
-    {
-        return aliasCatalog.GetAlias(code);
-    }
-
-    protected async Task<CurrencyCode?> ResolveCurrencyAsync(
-        ICurrencyResolver currencyResolver, string value, OutputFormat format)
-    {
-        Result<CurrencyCode> resolved = await currencyResolver.ResolveAsync(value);
-        if (resolved.IsFailure)
-        {
-            Fail(resolved.Error.Type == ErrorType.NotFound
-                ? $"{resolved.Error.Description} Run 'currencies' to see all codes."
-                : resolved.Error.Description, format);
-            return null;
-        }
-
-        return resolved.Value;
-    }
-
     // Rich only. Toon and json carry hints and counts inside the payload.
     protected void WriteNextSteps(IReadOnlyList<string> hints)
     {
@@ -98,13 +68,18 @@ public abstract class BanguatCommandBase(
     {
         if (result.IsFailure)
         {
-            Fail(result.Error.Description, format);
+            Fail(DescribeFailure(result.Error), format);
             value = default!;
             return false;
         }
 
         value = result.Value;
         return true;
+    }
+
+    private static string DescribeFailure(Error error)
+    {
+        return error.Type == ErrorType.NotFound ? $"{error.Description} {CurrenciesHint}" : error.Description;
     }
 
     protected void Fail(string message, OutputFormat format)

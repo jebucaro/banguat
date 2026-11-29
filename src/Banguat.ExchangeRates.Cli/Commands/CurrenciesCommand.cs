@@ -1,6 +1,5 @@
 using Banguat.ExchangeRates;
 using Banguat.ExchangeRates.Cli.Output;
-using Banguat.ExchangeRates.Common;
 using Banguat.ExchangeRates.Features;
 using CliFx;
 using CliFx.Binding;
@@ -9,16 +8,11 @@ using Spectre.Console;
 
 namespace Banguat.ExchangeRates.Cli.Commands;
 
-public sealed record CurrencyItem(int Code, string Description, string? Alias);
-
-public sealed record CurrenciesResult(int Count, IReadOnlyList<CurrencyItem> Currencies, string[] Help);
+public sealed record CurrenciesResult(int Count, IReadOnlyList<ListCurrencies.CurrencyEntry> Currencies, string[] Help);
 
 [Command("currencies", Description = "List the currencies available from the Banguat exchange rate service.")]
-public sealed partial class CurrenciesCommand(
-    IBanguatExchangeRateClient client,
-    IAnsiConsole console,
-    ICurrencyAliasCatalog aliasCatalog)
-    : BanguatCommandBase(console, aliasCatalog), ICommand
+public sealed partial class CurrenciesCommand(IBanguatExchangeRateClient client, IAnsiConsole console)
+    : BanguatCommandBase(console), ICommand
 {
     private static readonly string[] Hints =
     [
@@ -33,17 +27,12 @@ public sealed partial class CurrenciesCommand(
             return;
         }
 
-        if (!TryUnwrap(await client.GetAvailableCurrenciesAsync(), format,
-                out GetAvailableCurrencies.Response response))
+        if (!TryUnwrap(await client.ListCurrenciesAsync(), format, out ListCurrencies.Response response))
         {
             return;
         }
 
-        CurrenciesResult result = new(
-            response.Currencies.Count,
-            response.Currencies.Select(c => new CurrencyItem(c.Code.Value, c.Description, GetAliasFor(c.Code)))
-                .ToList(),
-            Hints);
+        CurrenciesResult result = new(response.Count, response.Currencies, Hints);
 
         if (format != OutputFormat.Rich)
         {
