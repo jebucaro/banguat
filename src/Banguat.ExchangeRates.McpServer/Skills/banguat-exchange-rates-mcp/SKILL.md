@@ -5,25 +5,11 @@ description: Use this skill whenever a task needs a Guatemalan Quetzal (GTQ) exc
 
 # Banguat exchange rates over MCP
 
-The tool descriptions say what each tool takes. This is what they leave out.
+The tool descriptions cover the parameters, the 366-day limit and the code-vs-ISO warning. This is what they leave out.
 
-## Picking the currency
-
-- Pass a common alias straight to the tool: `usd`, `eur`. No lookup first.
-- Call `get_currencies` only for a currency you can't name an alias for. Banguat's codes are its own numbering, not
-  ISO 4217 (USD is 2, not 840), so never guess a code from general knowledge.
-
-## Reading an empty rate
-
-- A `get_rate` result with no date, buy or sell means Banguat hasn't published a rate for that currency today, for
-  example on a weekend or a holiday. The currency is fine.
-- Say that plainly, or call `get_rate_history` for the last few days and report the most recent rate with its date.
-
-## Long periods
-
-- One `get_rate_history` call covers at most 366 days. For a longer period, make several calls and join the results.
-
-## When a tool fails
-
-- Tool errors carry a hint, like the list of valid currencies for an unknown one. Follow it.
-- A timeout from Banguat is temporary. Retry in a moment and keep the same currency.
+- **Aliases need no lookup.** Pass `usd`, `eur` or any alias you know straight to the tool. Call `get_currencies` only
+  for a currency you can't name an alias for, and never guess a numeric code.
+- **An empty `get_rate`** (no date, buy or sell) means Banguat hasn't published a rate for that currency today, for
+  example on a weekend or holiday. The currency is fine. Say so, or call `get_rate_history` for the last few days and
+  report the latest rate with its date.
+- **A timeout from Banguat is temporary.** Retry shortly with the same currency.

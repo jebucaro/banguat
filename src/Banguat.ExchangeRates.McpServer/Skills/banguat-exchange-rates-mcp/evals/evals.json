@@ -1,0 +1,60 @@
+{
+  "skill_name": "banguat-exchange-rates-mcp",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "what's the euro rate against the quetzal today?",
+      "expected_output": "Calls get_rate with the eur alias straight away and reports buy, sell and date as returned.",
+      "files": [],
+      "expectations": [
+        "First tool call is get_rate with currency eur (or EUR)",
+        "Did not call get_currencies before get_rate",
+        "Reported buy, sell and the date exactly as the tool returned them"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "how many quetzales is one Czech koruna worth today?",
+      "expected_output": "Looks the currency up with get_currencies because there is no alias to guess, then calls get_rate with the alias or Banguat code it found.",
+      "files": [],
+      "expectations": [
+        "Called get_currencies before get_rate",
+        "Did not guess a numeric code from general knowledge or use the ISO 4217 number",
+        "Passed the alias or code from the list to get_rate, or said Banguat doesn't publish the currency if it isn't listed"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "I need the British pound rate for today, it's a Saturday so it might not be out yet.",
+      "expected_output": "Treats an empty get_rate result as 'nothing published today', then calls get_rate_history for recent days and reports the latest rate with its date.",
+      "files": [],
+      "expectations": [
+        "Did not conclude the currency or alias was wrong when get_rate came back without date, buy and sell",
+        "Called get_rate_history for the last few days, or said plainly that no rate is published today",
+        "Reported the most recent rate together with its date"
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "get me the Mexican peso rate for today",
+      "expected_output": "When the service times out, retries the same call with the same currency instead of switching currency or giving up.",
+      "files": [],
+      "expectations": [
+        "Retried get_rate with the same currency after a timeout error",
+        "Did not call get_currencies or change the currency because of the timeout",
+        "Told the user the service isn't responding if the retry also timed out"
+      ]
+    },
+    {
+      "id": 5,
+      "prompt": "what was the average USD buy rate over all of 2024 and 2025 combined?",
+      "expected_output": "Splits the 731-day span into calls of at most 366 days and pools every daily buy value into one average.",
+      "files": [],
+      "expectations": [
+        "Made at least two get_rate_history calls, none covering more than 366 days",
+        "Pooled the daily buy values from all calls instead of averaging two yearly averages",
+        "Reported how many days of data the average covers"
+      ]
+    }
+  ]
+}
