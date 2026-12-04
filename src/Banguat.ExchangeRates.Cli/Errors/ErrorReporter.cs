@@ -19,7 +19,7 @@ public sealed class ErrorReporter(IAnsiConsole console) : IErrorReporter
         else
         {
             // stdout on purpose, so agents see it.
-            System.Console.Out.WriteLine(OutputWriter.Serialize(new { error = message, help }, format));
+            Console.Out.WriteLine(OutputWriter.Serialize(new { error = message, help }, format));
         }
 
         Environment.ExitCode = error.ExitCode;

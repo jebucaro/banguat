@@ -41,7 +41,8 @@ help[1]: rate history --since <date> --currency USD
 ```
 
 If Banguat has published no rate today, the response has `currency`, `currencyAlias`, a `message` and a `help` hint,
-with no `date`/`buy`/`sell`. Check that `date` exists before reading the rates, and report it: the latest published rate can be
+with no `date`/`buy`/`sell`. Check that `date` exists before reading the rates, and report it: the latest published rate
+can be
 from a previous day.
 
 ## `rate history`
@@ -86,8 +87,8 @@ help: "Valid flags for 'rate': --currency, --output (-o), --help (-h)."
 In `json` it is `{ "error": "...", "help": "..." }`, and in `rich` two labelled lines. `help` is a command or a short
 instruction you can act on directly.
 
-| Exit code | Meaning                                                                                          |
-|-----------|--------------------------------------------------------------------------------------------------|
+| Exit code | Meaning                                                                                         |
+|-----------|-------------------------------------------------------------------------------------------------|
 | 0         | Success, including "no data" results and `skill install` when everything is already up to date  |
 | 1         | The request was fine but couldn't be completed: Banguat is unreachable, a file can't be written |
 | 2         | Fix the input and run again: unknown flag or command, missing value, bad date, unknown currency |

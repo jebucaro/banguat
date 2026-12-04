@@ -52,7 +52,8 @@ public class CliPipelineTests
     [InlineData("rate --version", "Unknown flag --version for 'rate'.", "--currency")]
     [InlineData("rate --currency", "Flag --currency for 'rate' needs a value.", "rate --currency <value>")]
     [InlineData("rate -o", "Flag --output for 'rate' needs a value.", "rate --output <value>")]
-    [InlineData("rate history --since 2026-11-30 --to", "needs a value", "rate history --since 2026-11-30 --to <value>")]
+    [InlineData("rate history --since 2026-11-30 --to", "needs a value",
+        "rate history --since 2026-11-30 --to <value>")]
     [InlineData("skill install --scope", "Flag --scope for 'skill install' needs a value.", "--scope <value>")]
     [InlineData("rate --currency eur --currency usd", "more than once", "a single time")]
     [InlineData("rate --currency eur extra", "Unexpected argument 'extra' for 'rate'.", "--currency")]

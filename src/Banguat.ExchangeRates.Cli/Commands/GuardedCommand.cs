@@ -9,7 +9,7 @@ namespace Banguat.ExchangeRates.Cli.Commands;
 public abstract class GuardedCommand(IErrorReporter reporter) : ICommand
 {
     // So tests can fake a terminal or a pipe.
-    internal Func<bool> IsOutputRedirected { get; set; } = () => System.Console.IsOutputRedirected;
+    internal Func<bool> IsOutputRedirected { get; set; } = () => Console.IsOutputRedirected;
 
     protected IErrorReporter Reporter { get; } = reporter;
 

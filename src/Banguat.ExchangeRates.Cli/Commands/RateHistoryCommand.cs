@@ -105,7 +105,7 @@ public sealed partial class RateHistoryCommand(
     {
         bool bounded = From is not null || To is not null;
 
-        if (bounded == (Since is not null))
+        if (bounded == Since is not null)
         {
             return null;
         }

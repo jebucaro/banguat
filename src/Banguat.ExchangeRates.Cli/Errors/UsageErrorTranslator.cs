@@ -15,10 +15,7 @@ internal static partial class UsageErrorTranslator
     // Flags an agent is likely to guess.
     private static readonly Dictionary<string, string> AlternativeFlags = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["--format"] = "--output",
-        ["--date"] = "--since",
-        ["--start"] = "--from",
-        ["--end"] = "--to"
+        ["--format"] = "--output", ["--date"] = "--since", ["--start"] = "--from", ["--end"] = "--to"
     };
 
     // Our only own check, CliFx would print the version for a typo followed by --version.
@@ -146,7 +143,7 @@ internal static partial class UsageErrorTranslator
             }
 
             bool hasValue = index + 1 < args.Count && !IsOption(args[index + 1])
-                                                    && !string.IsNullOrWhiteSpace(args[index + 1]);
+                                                   && !string.IsNullOrWhiteSpace(args[index + 1]);
 
             if (!hasValue)
             {

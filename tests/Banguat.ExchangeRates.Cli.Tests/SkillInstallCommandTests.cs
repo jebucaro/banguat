@@ -144,19 +144,13 @@ public class SkillInstallCommandTests
             TestConsole firstConsole = new TestConsole().Width(200);
             SkillInstallCommand first =
                 new(firstConsole, new ErrorReporter(firstConsole), new BundledCurrencyAliasCatalog(), localRoot,
-                    userRoot)
-                {
-                    Scope = "local"
-                };
+                    userRoot) { Scope = "local" };
             await first.ExecuteAsync(new FakeInMemoryConsole());
 
             TestConsole secondConsole = new TestConsole().Width(200);
             SkillInstallCommand second =
                 new(secondConsole, new ErrorReporter(secondConsole), new BundledCurrencyAliasCatalog(), localRoot,
-                    userRoot)
-                {
-                    Scope = "local"
-                };
+                    userRoot) { Scope = "local" };
             await second.ExecuteAsync(new FakeInMemoryConsole());
 
             Assert.Contains("already up to date", secondConsole.Output);
@@ -356,7 +350,7 @@ public class SkillInstallCommandTests
         string userRoot = CreateTempDir();
         try
         {
-            string output = await InstallAsync("local", localRoot, userRoot, width: 20);
+            string output = await InstallAsync("local", localRoot, userRoot, 20);
 
             Assert.Contains("(3 written, 0 updated).", output);
         }
