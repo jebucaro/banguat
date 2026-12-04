@@ -1,5 +1,6 @@
 using Banguat.ExchangeRates;
 using Banguat.ExchangeRates.Cli.Commands;
+using Banguat.ExchangeRates.Cli.Errors;
 using Banguat.ExchangeRates.Cli.Output;
 using Banguat.ExchangeRates.Common;
 using Banguat.ExchangeRates.Features;
@@ -38,7 +39,7 @@ public class FormatSelectionTests
             new LookupRate.Response(24, "EUR", new DateOnly(2026, 8, 18), 1.1596m, 1.1597m)));
         _client.LookupRateAsync("nope").Returns(
             Result.Failure<LookupRate.Response>(BanguatErrors.UnknownCurrency("nope", null)));
-        return new RateCommand(_client, _testConsole)
+        return new RateCommand(_client, _testConsole, new ErrorReporter(_testConsole))
         {
             Currency = currency, Output = output, IsOutputRedirected = () => redirected
         };
@@ -47,7 +48,7 @@ public class FormatSelectionTests
     private RateHistoryCommand History(string? output, bool redirected, LookupRateHistory.Response response)
     {
         _client.LookupRateHistoryAsync("24", "2026-08-01", null, null).Returns(Result.Success(response));
-        return new RateHistoryCommand(_client, _testConsole)
+        return new RateHistoryCommand(_client, _testConsole, new ErrorReporter(_testConsole))
         {
             Since = "2026-08-01", Currency = "24", Output = output, IsOutputRedirected = () => redirected
         };
@@ -104,7 +105,10 @@ public class FormatSelectionTests
     {
         _client.ListCurrenciesAsync().Returns(Result.Success(
             new ListCurrencies.Response(1, [new ListCurrencies.CurrencyEntry(24, "Euro", "EUR")])));
-        CurrenciesCommand command = new(_client, _testConsole) { IsOutputRedirected = () => true };
+        CurrenciesCommand command = new(_client, _testConsole, new ErrorReporter(_testConsole))
+        {
+            IsOutputRedirected = () => true
+        };
 
         string stdOut = await CaptureStdOutAsync(() => command.ExecuteAsync(new FakeInMemoryConsole()));
 
@@ -119,7 +123,7 @@ public class FormatSelectionTests
         {
             await Rate("plain", false).ExecuteAsync(new FakeInMemoryConsole());
 
-            Assert.Equal(1, Environment.ExitCode);
+            Assert.Equal(ExitCodes.Usage, Environment.ExitCode);
             Assert.Contains("rich, toon, json", _testConsole.Output);
         }
         finally
@@ -138,7 +142,8 @@ public class FormatSelectionTests
                 await CaptureStdOutAsync(() => Rate("toon", false, "nope").ExecuteAsync(new FakeInMemoryConsole()));
 
             Assert.StartsWith("error:", stdOut);
-            Assert.Equal(1, Environment.ExitCode);
+            Assert.Contains("help: currencies", stdOut);
+            Assert.Equal(ExitCodes.Usage, Environment.ExitCode);
         }
         finally
         {

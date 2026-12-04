@@ -1,5 +1,6 @@
 using Banguat.ExchangeRates;
 using Banguat.ExchangeRates.Cli.Commands;
+using Banguat.ExchangeRates.Cli.Errors;
 using Banguat.ExchangeRates.Common;
 using Banguat.ExchangeRates.Features;
 using CliFx.Infrastructure;
@@ -39,7 +40,10 @@ public class JsonShapeTests
 
     private RateCommand RateCommand(string output)
     {
-        return new RateCommand(_client, _testConsole) { Currency = "24", Output = output };
+        return new RateCommand(_client, _testConsole, new ErrorReporter(_testConsole))
+        {
+            Currency = "24", Output = output
+        };
     }
 
     [Fact]
@@ -70,7 +74,17 @@ public class JsonShapeTests
 
         string stdOut = await CaptureStdOutAsync(() => RateCommand("json").ExecuteAsync(new FakeInMemoryConsole()));
 
-        Assert.Equal(Lines("{", "  \"currency\": 24,", "  \"currencyAlias\": \"EUR\"", "}"), stdOut);
+        Assert.Equal(
+            Lines(
+                "{",
+                "  \"currency\": 24,",
+                "  \"currencyAlias\": \"EUR\",",
+                "  \"message\": \"No rate data available for today.\",",
+                "  \"help\": [",
+                "    \"rate history --since <date> --currency EUR\"",
+                "  ]",
+                "}"),
+            stdOut);
     }
 
     [Fact]
@@ -79,7 +93,7 @@ public class JsonShapeTests
         _client.LookupRateHistoryAsync("24", "2026-08-01", null, null).Returns(
             Result.Success(new LookupRateHistory.Response(
                 24, "EUR", 1, [new LookupRateHistory.RatePoint(new DateOnly(2026, 8, 18), 1.1596m, 1.1597m)])));
-        RateHistoryCommand command = new(_client, _testConsole)
+        RateHistoryCommand command = new(_client, _testConsole, new ErrorReporter(_testConsole))
         {
             Since = "2026-08-01", Currency = "24", Output = "json"
         };
@@ -106,7 +120,7 @@ public class JsonShapeTests
     {
         _client.ListCurrenciesAsync().Returns(Result.Success(
             new ListCurrencies.Response(1, [new ListCurrencies.CurrencyEntry(24, "Euro", "EUR")])));
-        CurrenciesCommand command = new(_client, _testConsole) { Output = "json" };
+        CurrenciesCommand command = new(_client, _testConsole, new ErrorReporter(_testConsole)) { Output = "json" };
 
         string stdOut = await CaptureStdOutAsync(() => command.ExecuteAsync(new FakeInMemoryConsole()));
 

@@ -1,6 +1,14 @@
 namespace Banguat.ExchangeRates.Cli.SkillInstallation;
 
-public sealed record SkillFileFailure(string RelativePath, string Message);
+public enum SkillFailureReason
+{
+    AccessDenied,
+    PathBlocked,
+    WriteFailed
+}
+
+// Detail is the raw exception, for debugging only.
+public sealed record SkillFileFailure(string RelativePath, SkillFailureReason Reason, string Detail);
 
 public sealed class InstallResult
 {
@@ -36,8 +44,8 @@ public sealed class InstallResult
         _skipped.Add(relativePath);
     }
 
-    internal void RecordFailed(string relativePath, string message)
+    internal void RecordFailed(string relativePath, SkillFailureReason reason, string detail)
     {
-        _failed.Add(new SkillFileFailure(relativePath, message));
+        _failed.Add(new SkillFileFailure(relativePath, reason, detail));
     }
 }

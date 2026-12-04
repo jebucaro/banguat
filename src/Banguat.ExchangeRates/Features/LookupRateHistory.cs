@@ -16,7 +16,8 @@ public static class LookupRateHistory
     internal sealed class Handler(
         ICurrencyResolver resolver,
         ICurrencyAliasCatalog aliases,
-        IQueryHandler<GetRateHistory.Query, GetRateHistory.Response> history)
+        IQueryHandler<GetRateHistory.Query, GetRateHistory.Response> history,
+        IRateCalendar calendar)
         : IQueryHandler<Query, Response>
     {
         private const string SinceName = "since";
@@ -25,6 +26,20 @@ public static class LookupRateHistory
 
         public async Task<Result<Response>> Handle(Query query, CancellationToken cancellationToken)
         {
+            // Dates first, resolving can call Banguat and an outage would hide the bad input.
+            Result<Dates> dates = ParseDates(query);
+            if (dates.IsFailure)
+            {
+                return Result.Failure<Response>(dates.Error);
+            }
+
+            (DateOnly? since, DateOnly? from, DateOnly? to) = dates.Value;
+            Result valid = GetRateHistory.ValidateDates(since, from, to, calendar);
+            if (valid.IsFailure)
+            {
+                return Result.Failure<Response>(valid.Error);
+            }
+
             Result<CurrencyCode> resolved = await resolver.ResolveAsync(query.Currency, cancellationToken);
             if (resolved.IsFailure)
             {
@@ -32,13 +47,9 @@ public static class LookupRateHistory
             }
 
             CurrencyCode code = resolved.Value;
-            Result<GetRateHistory.Query> request = BuildRequest(code, query);
-            if (request.IsFailure)
-            {
-                return Result.Failure<Response>(request.Error);
-            }
+            GetRateHistory.Query request = new(code, since, from, to);
 
-            Result<GetRateHistory.Response> result = await history.Handle(request.Value, cancellationToken);
+            Result<GetRateHistory.Response> result = await history.Handle(request, cancellationToken);
             if (result.IsFailure)
             {
                 return Result.Failure<Response>(result.Error);
@@ -51,7 +62,7 @@ public static class LookupRateHistory
             return Result.Success(new Response(code.Value, aliases.GetAlias(code), points.Count, points));
         }
 
-        private static Result<GetRateHistory.Query> BuildRequest(CurrencyCode code, Query query)
+        private static Result<Dates> ParseDates(Query query)
         {
             Result<DateOnly?> since = IsoDate.ParseOptional(SinceName, query.Since);
             Result<DateOnly?> from = IsoDate.ParseOptional(FromName, query.From);
@@ -61,11 +72,13 @@ public static class LookupRateHistory
             {
                 if (parsed.IsFailure)
                 {
-                    return Result.Failure<GetRateHistory.Query>(parsed.Error);
+                    return Result.Failure<Dates>(parsed.Error);
                 }
             }
 
-            return Result.Success(new GetRateHistory.Query(code, since.Value, from.Value, to.Value));
+            return Result.Success(new Dates(since.Value, from.Value, to.Value));
         }
+
+        private sealed record Dates(DateOnly? Since, DateOnly? From, DateOnly? To);
     }
 }

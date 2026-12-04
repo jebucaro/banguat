@@ -1,8 +1,8 @@
+using Banguat.ExchangeRates.Cli.Errors;
+using Banguat.ExchangeRates.Cli.Output;
 using Banguat.ExchangeRates.Cli.SkillInstallation;
 using Banguat.ExchangeRates.Common;
-using CliFx;
 using CliFx.Binding;
-using CliFx.Infrastructure;
 using Spectre.Console;
 
 namespace Banguat.ExchangeRates.Cli.Commands;
@@ -10,22 +10,30 @@ namespace Banguat.ExchangeRates.Cli.Commands;
 [Command("skill install", Description = "Install the Banguat exchange rates skill for Claude Code.")]
 public sealed partial class SkillInstallCommand(
     IAnsiConsole ansiConsole,
+    IErrorReporter reporter,
     ICurrencyAliasCatalog aliasCatalog,
     string? localRoot = null,
     string? userRoot = null)
-    : ICommand
+    : GuardedCommand(reporter)
 {
+    private static readonly TargetFailure NoHomeDirectory =
+        new("no home directory", "Set HOME to an existing directory");
+
     private readonly string _localRoot = localRoot ?? Directory.GetCurrentDirectory();
     private readonly string _userRoot = userRoot ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 
     [CommandOption(
         "scope",
+        Converter = typeof(RequiredValueConverter),
         Description = "Where to install: local (this repo's .claude/skills), user (~/.claude/skills), or both.")]
     public string Scope { get; set; } = "local";
 
-    public ValueTask ExecuteAsync(IConsole console)
+    protected override ValueTask RunAsync()
     {
-        if (!TryParseScope(out InstallScope scope))
+        // No --output here, errors use the default format.
+        OutputFormat format = ResolveFormatLeniently();
+
+        if (!TryParseScope(format, out InstallScope scope))
         {
             return default;
         }
@@ -34,30 +42,36 @@ public sealed partial class SkillInstallCommand(
 
         if (staticFiles.Count == 0)
         {
-            ansiConsole.MarkupLine(
-                "[red]No embedded skill files found. This build of the CLI is missing its skill content.[/]");
-            Environment.ExitCode = 1;
+            Reporter.Report(
+                CliError.Failure(
+                    "No embedded skill files found. This build of the CLI is missing its skill content.",
+                    "Reinstall the CLI, then run 'skill install' again."),
+                format);
             return default;
         }
 
         List<SkillAssetFile> files = [.. staticFiles, AliasTableGenerator.Generate(aliasCatalog)];
 
-        foreach ((string root, string label) in ResolveRoots(scope))
-        {
-            InstallResult result =
-                SkillInstaller.Install(root, SkillLocation.Claude, EmbeddedSkillLoader.SkillName, files);
-            WriteResult(label, result);
+        // Run every target first, so a failure prints alone with no prose around it.
+        List<TargetOutcome> outcomes = ResolveRoots(scope)
+            .Select(target => Install(target.Root, target.Label, files))
+            .ToList();
 
-            if (result.HasFailures)
-            {
-                Environment.ExitCode = 1;
-            }
+        if (outcomes.Any(outcome => outcome.Failure is not null))
+        {
+            ReportFailures(outcomes, format);
+            return default;
+        }
+
+        foreach (TargetOutcome outcome in outcomes)
+        {
+            WriteSuccess(outcome);
         }
 
         return default;
     }
 
-    private bool TryParseScope(out InstallScope scope)
+    private bool TryParseScope(OutputFormat format, out InstallScope scope)
     {
         switch (Scope.ToLowerInvariant())
         {
@@ -72,9 +86,11 @@ public sealed partial class SkillInstallCommand(
                 return true;
             default:
                 scope = InstallScope.Local;
-                ansiConsole.MarkupLine(
-                    $"[red]Invalid value for --scope: '{Markup.Escape(Scope)}'. Expected one of: local, user, both.[/]");
-                Environment.ExitCode = 1;
+                Reporter.Report(
+                    CliError.Usage(
+                        $"Invalid value for --scope: '{Scope}'. Expected one of: local, user, both.",
+                        "skill install --scope local"),
+                    format);
                 return false;
         }
     }
@@ -92,23 +108,70 @@ public sealed partial class SkillInstallCommand(
         };
     }
 
-    private void WriteResult(string label, InstallResult result)
+    private static TargetOutcome Install(string root, string label, List<SkillAssetFile> files)
     {
-        if (result.HasChanges)
+        // A missing HOME comes back empty, which would install into the current directory.
+        if (!Path.IsPathFullyQualified(root))
         {
-            ansiConsole.WriteLine(
-                $"Installed skill to {label} ({result.Written.Count} written, {result.Updated.Count} updated).");
-        }
-        else if (!result.HasFailures)
-        {
-            ansiConsole.WriteLine($"{label} is already up to date.");
+            return new TargetOutcome(label, null, NoHomeDirectory);
         }
 
-        foreach (SkillFileFailure failure in result.Failed)
+        InstallResult result = SkillInstaller.Install(root, SkillLocation.Claude, EmbeddedSkillLoader.SkillName, files);
+
+        if (!result.HasFailures)
         {
-            ansiConsole.MarkupLine(
-                $"[red]Failed to write {Markup.Escape(failure.RelativePath)} in {Markup.Escape(label)}: " +
-                $"{Markup.Escape(failure.Message)}[/]");
+            return new TargetOutcome(label, result, null);
         }
+
+        // A blocked folder fails every file the same way, the first one is enough.
+        SkillFileFailure first = result.Failed[0];
+        CliError.WriteDetails($"{first.RelativePath}: {first.Detail}");
+
+        return new TargetOutcome(label, result, Describe(first.Reason));
     }
+
+    private static TargetFailure Describe(SkillFailureReason reason)
+    {
+        return reason switch
+        {
+            SkillFailureReason.AccessDenied => new TargetFailure("access denied", "Check write permissions"),
+            SkillFailureReason.PathBlocked =>
+                new TargetFailure("a file is in the way", "Move the file that is in the way"),
+            _ => new TargetFailure("could not write", "Check the disk and free space")
+        };
+    }
+
+    // Skip Spectre, it wraps the line.
+    private void WriteSuccess(TargetOutcome outcome)
+    {
+        InstallResult result = outcome.Result!;
+        string line = result.HasChanges
+            ? $"Installed skill to {outcome.Label} ({result.Written.Count} written, {result.Updated.Count} updated)."
+            : $"{outcome.Label} is already up to date.";
+
+        ansiConsole.Profile.Out.Writer.WriteLine(line);
+    }
+
+    private void ReportFailures(List<TargetOutcome> outcomes, OutputFormat format)
+    {
+        List<string> sentences = outcomes
+            .Where(outcome => outcome.Failure is not null)
+            .Select(outcome => $"Failed to install to {outcome.Label} ({outcome.Failure!.Reason}).")
+            .ToList();
+        sentences.AddRange(outcomes
+            .Where(outcome => outcome.Failure is null)
+            .Select(outcome => $"Installed: {outcome.Label}."));
+
+        string fix = outcomes.First(outcome => outcome.Failure is not null).Failure!.Fix;
+
+        Reporter.Report(
+            CliError.Failure(
+                string.Join(' ', sentences),
+                $"{fix}, then run 'skill install --scope {Scope.ToLowerInvariant()}' again."),
+            format);
+    }
+
+    private sealed record TargetFailure(string Reason, string Fix);
+
+    private sealed record TargetOutcome(string Label, InstallResult? Result, TargetFailure? Failure);
 }

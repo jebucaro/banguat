@@ -1,9 +1,8 @@
 using Banguat.ExchangeRates;
+using Banguat.ExchangeRates.Cli.Errors;
 using Banguat.ExchangeRates.Cli.Output;
 using Banguat.ExchangeRates.Features;
-using CliFx;
 using CliFx.Binding;
-using CliFx.Infrastructure;
 using Spectre.Console;
 
 namespace Banguat.ExchangeRates.Cli.Commands;
@@ -11,8 +10,11 @@ namespace Banguat.ExchangeRates.Cli.Commands;
 public sealed record CurrenciesResult(int Count, IReadOnlyList<ListCurrencies.CurrencyEntry> Currencies, string[] Help);
 
 [Command("currencies", Description = "List the currencies available from the Banguat exchange rate service.")]
-public sealed partial class CurrenciesCommand(IBanguatExchangeRateClient client, IAnsiConsole console)
-    : BanguatCommandBase(console), ICommand
+public sealed partial class CurrenciesCommand(
+    IBanguatExchangeRateClient client,
+    IAnsiConsole console,
+    IErrorReporter reporter)
+    : BanguatCommandBase(console, reporter)
 {
     private static readonly string[] Hints =
     [
@@ -20,7 +22,7 @@ public sealed partial class CurrenciesCommand(IBanguatExchangeRateClient client,
         "rate history --since <date> --currency <id|alias>"
     ];
 
-    public async ValueTask ExecuteAsync(IConsole console)
+    protected override async ValueTask RunAsync()
     {
         if (!TryResolveFormat(out OutputFormat format))
         {

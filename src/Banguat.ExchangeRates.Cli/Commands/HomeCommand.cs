@@ -1,8 +1,7 @@
 using System.Reflection;
+using Banguat.ExchangeRates.Cli.Errors;
 using Banguat.ExchangeRates.Cli.Output;
-using CliFx;
 using CliFx.Binding;
-using CliFx.Infrastructure;
 using Spectre.Console;
 
 namespace Banguat.ExchangeRates.Cli.Commands;
@@ -15,8 +14,8 @@ public sealed record HomeResult(HomeInfo Banguat, IReadOnlyList<QuickStartItem> 
 
 // The unnamed command, so running the CLI with no arguments lands here instead of CliFx's "pick a command" error.
 [Command(Description = AppDescription)]
-public sealed partial class HomeCommand(IAnsiConsole console)
-    : BanguatCommandBase(console), ICommand
+public sealed partial class HomeCommand(IAnsiConsole console, IErrorReporter reporter)
+    : BanguatCommandBase(console, reporter)
 {
     internal const string AppDescription = "Exchange rates from Guatemala's central bank (Banguat).";
 
@@ -30,7 +29,7 @@ public sealed partial class HomeCommand(IAnsiConsole console)
 
     internal static string Version { get; } = ReadVersion();
 
-    public async ValueTask ExecuteAsync(IConsole console)
+    protected override async ValueTask RunAsync()
     {
         if (!TryResolveFormat(out OutputFormat format))
         {

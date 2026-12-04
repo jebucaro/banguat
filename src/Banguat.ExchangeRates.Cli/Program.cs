@@ -1,6 +1,11 @@
 using Banguat.ExchangeRates;
+using Banguat.ExchangeRates.Cli.Commands;
+using Banguat.ExchangeRates.Cli.Errors;
+using Banguat.ExchangeRates.Cli.Output;
 using Banguat.ExchangeRates.Diagnostics;
 using CliFx;
+using CliFx.Binding;
+using CliFx.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
@@ -20,6 +25,20 @@ public static class Program
 
     public static async Task<int> Main(string[] args)
     {
+        try
+        {
+            return await RunAsync(args, new SystemConsole());
+        }
+        catch (Exception exception)
+        {
+            return ReportCrash(args, exception);
+        }
+    }
+
+    // CliFx's errors and help dumps go to a buffer so we can replace them. Only help and version reach the
+    // terminal.
+    internal static async Task<int> RunAsync(string[] args, IConsole terminal)
+    {
         await using ServiceProvider serviceProvider = CreateServices().BuildServiceProvider(ProviderOptions);
 
         // The OTel SDK normally starts from a generic-host hosted service, which this CLI doesn't use, so poke it
@@ -31,16 +50,82 @@ public static class Program
         // live in this scope.
         await using AsyncServiceScope scope = serviceProvider.CreateAsyncScope();
 
+        IErrorReporter reporter = scope.ServiceProvider.GetRequiredService<IErrorReporter>();
+        OutputFormat format = UsageErrorTranslator.ResolveFormat(args, Console.IsOutputRedirected);
+
+        using FakeInMemoryConsole captured = new();
+        ActivationRecorder recorder = new(scope.ServiceProvider);
+        (CommandLineApplication app, IReadOnlyList<CommandDescriptor> commands) = BuildApp(captured, recorder);
+
+        if (UsageErrorTranslator.FindUnknownCommand(commands, args) is { } unknownCommand)
+        {
+            reporter.Report(unknownCommand, format);
+            return Environment.ExitCode;
+        }
+
+        int exitCode = await app.RunAsync(args);
+
+        // Expected failures already printed and set Environment.ExitCode, CliFx still returns 0.
+        if (recorder.Command is GuardedCommand { HasStarted: true })
+        {
+            return Environment.ExitCode != 0 ? Environment.ExitCode : exitCode;
+        }
+
+        if (exitCode == 0)
+        {
+            // Help or version, rerun on the real terminal to keep the colors.
+            (CommandLineApplication visible, _) = BuildApp(terminal, new ActivationRecorder(scope.ServiceProvider));
+            return await visible.RunAsync(args);
+        }
+
+        if (recorder.Failure is { } failure)
+        {
+            CliError.WriteDetails(failure);
+            reporter.Report(CliError.Unexpected(), format);
+            return Environment.ExitCode;
+        }
+
+        CliError usage = UsageErrorTranslator.Translate(
+            commands, recorder.CommandType, args, captured.ReadErrorString());
+        reporter.Report(usage, format);
+        return Environment.ExitCode;
+    }
+
+    private static (CommandLineApplication App, IReadOnlyList<CommandDescriptor> Commands) BuildApp(
+        IConsole console, ActivationRecorder recorder)
+    {
+        IReadOnlyList<CommandDescriptor> commands = [];
+
         CommandLineApplication app = new CommandLineApplicationBuilder()
             .AddCommandsFromThisAssembly()
-            .UseTypeInstantiator(type => scope.ServiceProvider.GetRequiredService(type))
+            .SetExecutableName("banguat-exchangerates-cli")
+            .SetVersion(HomeCommand.Version)
+            .UseConsole(console)
+            .UseTypeInstantiator(declared =>
+            {
+                commands = declared;
+                return recorder;
+            })
             .Build();
 
-        // Commands handle expected failures themselves (see BanguatCommandBase.Fail): they print the error and set
-        // Environment.ExitCode, so RunAsync returns 0 for those. Prefer ExitCode when it's set; RunAsync's own
-        // value still covers unhandled exceptions (it returns 1).
-        int exitCode = await app.RunAsync(args);
-        return Environment.ExitCode != 0 ? Environment.ExitCode : exitCode;
+        return (app, commands);
+    }
+
+    // Startup trouble, or a stdout we can't write to.
+    private static int ReportCrash(string[] args, Exception exception)
+    {
+        try
+        {
+            CliError.WriteDetails(exception);
+            new ErrorReporter(AnsiConsole.Console).Report(
+                CliError.Unexpected(), UsageErrorTranslator.ResolveFormat(args, Console.IsOutputRedirected));
+        }
+        catch (IOException)
+        {
+            // Nowhere left to say it.
+        }
+
+        return ExitCodes.Failure;
     }
 
     internal static ServiceCollection CreateServices()
@@ -49,6 +134,7 @@ public static class Program
 
         services.AddBanguatExchangeRates();
         services.AddSingleton(AnsiConsole.Console);
+        services.AddSingleton<IErrorReporter, ErrorReporter>();
 
         services.Scan(scan => scan.FromAssembliesOf(typeof(Program))
             .AddClasses(classes => classes.AssignableTo<ICommand>())

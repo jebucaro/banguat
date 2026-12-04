@@ -1,9 +1,8 @@
 using Banguat.ExchangeRates;
+using Banguat.ExchangeRates.Cli.Errors;
 using Banguat.ExchangeRates.Cli.Output;
 using Banguat.ExchangeRates.Features;
-using CliFx;
 using CliFx.Binding;
-using CliFx.Infrastructure;
 using Spectre.Console;
 
 namespace Banguat.ExchangeRates.Cli.Commands;
@@ -16,17 +15,23 @@ public sealed record RateResult(
     decimal Sell,
     string[] Help);
 
-public sealed record RateEmptyResult(int Currency, string? CurrencyAlias);
+public sealed record RateEmptyResult(int Currency, string? CurrencyAlias, string Message, string[] Help);
 
 [Command("rate",
     Description = "Show today's buy/sell rate for a currency. Defaults to USD (2) if --currency is omitted.")]
-public sealed partial class RateCommand(IBanguatExchangeRateClient client, IAnsiConsole console)
-    : BanguatCommandBase(console), ICommand
+public sealed partial class RateCommand(
+    IBanguatExchangeRateClient client,
+    IAnsiConsole console,
+    IErrorReporter reporter)
+    : BanguatCommandBase(console, reporter)
 {
-    [CommandOption("currency", Description = CurrencyOptionDescription)]
+    [CommandOption("currency", Converter = typeof(RequiredValueConverter), Description = CurrencyOptionDescription)]
     public string Currency { get; set; } = DefaultCurrency;
 
-    public async ValueTask ExecuteAsync(IConsole console)
+    protected override IEnumerable<string> QueryArguments =>
+        Currency == DefaultCurrency ? [] : ["--currency", Currency];
+
+    protected override async ValueTask RunAsync()
     {
         if (!TryResolveFormat(out OutputFormat format))
         {
@@ -44,7 +49,7 @@ public sealed partial class RateCommand(IBanguatExchangeRateClient client, IAnsi
             return;
         }
 
-        string hint = $"rate history --since <date> --currency {lookup.CurrencyAlias ?? lookup.Currency.ToString()}";
+        string hint = HistoryHint(lookup);
         RateResult result = new(date, lookup.Currency, lookup.CurrencyAlias, buy, sell, [hint]);
 
         if (format != OutputFormat.Rich)
@@ -66,6 +71,17 @@ public sealed partial class RateCommand(IBanguatExchangeRateClient client, IAnsi
             return;
         }
 
-        await OutputWriter.WriteAsync(new RateEmptyResult(lookup.Currency, lookup.CurrencyAlias), format);
+        RateEmptyResult empty = new(
+            lookup.Currency,
+            lookup.CurrencyAlias,
+            "No rate data available for today.",
+            [HistoryHint(lookup)]);
+
+        await OutputWriter.WriteAsync(empty, format);
+    }
+
+    private static string HistoryHint(LookupRate.Response lookup)
+    {
+        return $"rate history --since <date> --currency {lookup.CurrencyAlias ?? lookup.Currency.ToString()}";
     }
 }

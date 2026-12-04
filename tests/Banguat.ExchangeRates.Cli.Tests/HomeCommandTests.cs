@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Banguat.ExchangeRates.Cli.Commands;
+using Banguat.ExchangeRates.Cli.Errors;
 using CliFx.Infrastructure;
 using Spectre.Console.Testing;
 
@@ -12,7 +13,7 @@ public class HomeCommandTests
 
     private HomeCommand Command(string output)
     {
-        return new HomeCommand(_testConsole) { Output = output };
+        return new HomeCommand(_testConsole, new ErrorReporter(_testConsole)) { Output = output };
     }
 
     private static async Task<string> CaptureStdOutAsync(Func<Task> action)

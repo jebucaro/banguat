@@ -1,6 +1,7 @@
 using System.Globalization;
 using Banguat.ExchangeRates;
 using Banguat.ExchangeRates.Cli.Commands;
+using Banguat.ExchangeRates.Cli.Errors;
 using Banguat.ExchangeRates.Common;
 using Banguat.ExchangeRates.Features;
 using CliFx.Infrastructure;
@@ -56,7 +57,10 @@ public class RateHistoryCommandTests
     {
         GivenHistory("24", "2026-08-01", null, null, OnePoint());
         RateHistoryCommand command =
-            new(_client, _testConsole) { Since = "2026-08-01", Currency = "24", Output = "rich" };
+            new(_client, _testConsole, new ErrorReporter(_testConsole))
+            {
+                Since = "2026-08-01", Currency = "24", Output = "rich"
+            };
 
         await command.ExecuteAsync(new FakeInMemoryConsole());
 
@@ -70,7 +74,7 @@ public class RateHistoryCommandTests
     public async Task ExecuteAsync_WithFromTo_RichMode_ForwardsTheRawDates()
     {
         GivenHistory("24", null, "2026-08-01", "2026-08-18", OnePoint());
-        RateHistoryCommand command = new(_client, _testConsole)
+        RateHistoryCommand command = new(_client, _testConsole, new ErrorReporter(_testConsole))
         {
             From = "2026-08-01", To = "2026-08-18", Currency = "24", Output = "rich"
         };
@@ -86,7 +90,10 @@ public class RateHistoryCommandTests
     {
         GivenHistory("24", "2026-08-01", null, null, OnePoint());
         RateHistoryCommand command =
-            new(_client, _testConsole) { Since = "2026-08-01", Currency = "24", Output = "rich" };
+            new(_client, _testConsole, new ErrorReporter(_testConsole))
+            {
+                Since = "2026-08-01", Currency = "24", Output = "rich"
+            };
 
         await command.ExecuteAsync(new FakeInMemoryConsole());
 
@@ -99,7 +106,10 @@ public class RateHistoryCommandTests
     {
         GivenHistory("24", "2026-08-01", null, null, OnePoint());
         RateHistoryCommand command =
-            new(_client, _testConsole) { Since = "2026-08-01", Currency = "24", Output = "json" };
+            new(_client, _testConsole, new ErrorReporter(_testConsole))
+            {
+                Since = "2026-08-01", Currency = "24", Output = "json"
+            };
 
         string stdOut = await CaptureStdOutAsync(() => command.ExecuteAsync(new FakeInMemoryConsole()));
 
@@ -113,7 +123,10 @@ public class RateHistoryCommandTests
     public async Task ExecuteAsync_WhenCurrencyNotSet_DefaultsToUsd()
     {
         GivenHistory("2", "2026-08-01", null, null, NoPoints(2, "USD"));
-        RateHistoryCommand command = new(_client, _testConsole) { Since = "2026-08-01" };
+        RateHistoryCommand command = new(_client, _testConsole, new ErrorReporter(_testConsole))
+        {
+            Since = "2026-08-01"
+        };
 
         await command.ExecuteAsync(new FakeInMemoryConsole());
 
@@ -126,7 +139,10 @@ public class RateHistoryCommandTests
     {
         _client.LookupRateHistoryAsync("2", null, null, null)
             .Returns(Result.Failure<LookupRateHistory.Response>(BanguatErrors.InvalidHistoryRange()));
-        RateHistoryCommand command = new(_client, _testConsole) { IsOutputRedirected = () => false };
+        RateHistoryCommand command = new(_client, _testConsole, new ErrorReporter(_testConsole))
+        {
+            IsOutputRedirected = () => false
+        };
 
         await command.ExecuteAsync(new FakeInMemoryConsole());
 
@@ -138,7 +154,7 @@ public class RateHistoryCommandTests
     {
         _client.LookupRateHistoryAsync("2", "08/17/2026", null, null)
             .Returns(Result.Failure<LookupRateHistory.Response>(BanguatErrors.InvalidDate("since", "08/17/2026")));
-        RateHistoryCommand command = new(_client, _testConsole)
+        RateHistoryCommand command = new(_client, _testConsole, new ErrorReporter(_testConsole))
         {
             IsOutputRedirected = () => false, Since = "08/17/2026"
         };
@@ -154,7 +170,10 @@ public class RateHistoryCommandTests
     {
         GivenHistory("24", "2026-08-01", null, null, NoPoints());
         RateHistoryCommand command =
-            new(_client, _testConsole) { Since = "2026-08-01", Currency = "24", Output = "rich" };
+            new(_client, _testConsole, new ErrorReporter(_testConsole))
+            {
+                Since = "2026-08-01", Currency = "24", Output = "rich"
+            };
 
         await command.ExecuteAsync(new FakeInMemoryConsole());
 
@@ -165,7 +184,7 @@ public class RateHistoryCommandTests
     public async Task ExecuteAsync_WhenOutputNotSet_DefaultsToRich()
     {
         GivenHistory("24", "2026-08-01", null, null, OnePoint());
-        RateHistoryCommand command = new(_client, _testConsole)
+        RateHistoryCommand command = new(_client, _testConsole, new ErrorReporter(_testConsole))
         {
             Since = "2026-08-01", Currency = "24", IsOutputRedirected = () => false
         };
@@ -180,7 +199,7 @@ public class RateHistoryCommandTests
     {
         _client.LookupRateHistoryAsync("24", "2026-08-01", null, null).Returns(
             Result.Failure<LookupRateHistory.Response>(Error.Failure("Banguat.Transport", "boom")));
-        RateHistoryCommand command = new(_client, _testConsole)
+        RateHistoryCommand command = new(_client, _testConsole, new ErrorReporter(_testConsole))
         {
             IsOutputRedirected = () => false, Since = "2026-08-01", Currency = "24"
         };
@@ -195,7 +214,7 @@ public class RateHistoryCommandTests
     {
         _client.LookupRateHistoryAsync("USSD", "2026-08-01", null, null).Returns(
             Result.Failure<LookupRateHistory.Response>(BanguatErrors.UnknownCurrency("USSD", "USD")));
-        RateHistoryCommand command = new(_client, _testConsole)
+        RateHistoryCommand command = new(_client, _testConsole, new ErrorReporter(_testConsole))
         {
             IsOutputRedirected = () => false, Since = "2026-08-01", Currency = "USSD"
         };
@@ -203,6 +222,8 @@ public class RateHistoryCommandTests
         await command.ExecuteAsync(new FakeInMemoryConsole());
 
         Assert.Contains("Unknown currency 'USSD'", _testConsole.Output);
-        Assert.Contains("Run 'currencies'", _testConsole.Output);
+        Assert.Contains("help: currencies", _testConsole.Output);
+        Assert.Equal(2, Environment.ExitCode);
+        Environment.ExitCode = 0;
     }
 }

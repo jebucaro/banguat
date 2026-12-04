@@ -1,8 +1,9 @@
 # Command reference
 
-Examples use `banguat-exchangerates-cli`; from a source checkout use
-`dotnet run --project src/Banguat.ExchangeRates.Cli --`
-(note the `--`) instead. Running it with no arguments prints a short home view.
+Examples use `banguat-exchangerates-cli`. Running it with no arguments prints a short home view.
+
+`--help` (`-h`) works on every command, even next to a bad flag. `--version` works only without a command. A flag
+takes its value after a space (`--currency eur`, not `--currency=eur`), and a missing or empty value is an error.
 
 ## Output formats
 
@@ -39,8 +40,8 @@ sell: 7.65281
 help[1]: rate history --since <date> --currency USD
 ```
 
-If Banguat has published no rate today, the response is only `currency` and `currencyAlias`, with no
-`date`/`buy`/`sell`. Check that `date` exists before reading the rates, and report it: the latest published rate can be
+If Banguat has published no rate today, the response has `currency`, `currencyAlias`, a `message` and a `help` hint,
+with no `date`/`buy`/`sell`. Check that `date` exists before reading the rates, and report it: the latest published rate can be
 from a previous day.
 
 ## `rate history`
@@ -48,6 +49,9 @@ from a previous day.
 Use either `--since <date>` or `--from <date> --to <date>`; both or neither is rejected. Dates must be between
 1989-11-06 and today (Guatemala time), and one call covers at most 366 days (`--since` counts as ending today). For
 longer periods, make one call per year and concatenate the rows.
+
+Banguat can publish rates a few days ahead, so a `--since` result may include rows dated after today. Check `date`
+before treating the last row as today's.
 
 ```
 currency: 24
@@ -67,12 +71,27 @@ rate (e.g. some weekends) are simply absent.
 A Banguat numeric code (digits only) or a case-insensitive alias. A code Banguat doesn't publish (e.g. ISO `840`)
 fails with "Unknown currency", so an empty `rate` result for an accepted currency means no rate is published today.
 A near-miss alias gets a suggestion, e.g.
-`Unknown currency 'USB'. Did you mean: USD? Run 'currencies' to see all codes.`
+`Unknown currency 'USB'. Did you mean: USD?`, with `help: currencies`.
 
 ## Errors
 
-One message and a non-zero exit code: `{ "error": "<message>" }` in `json`, `error: "<message>"` in `toon`, a red line
-in
-`rich`. Argument-parsing errors (unknown option, malformed value) are always plain usage text, and `skill install` has
-no `--output`. If Banguat doesn't answer within about 10 seconds you get a service-unavailable error: retry, and don't
-change `--currency`.
+Every error is printed on stdout in the output format you asked for, as an `error` and a `help` field, and the exit
+code says what kind it was. Nothing goes to stderr unless `BANGUAT_DEBUG` is set.
+
+```
+error: Unknown flag --bogus for 'rate'.
+help: "Valid flags for 'rate': --currency, --output (-o), --help (-h)."
+```
+
+In `json` it is `{ "error": "...", "help": "..." }`, and in `rich` two labelled lines. `help` is a command or a short
+instruction you can act on directly.
+
+| Exit code | Meaning                                                                                          |
+|-----------|--------------------------------------------------------------------------------------------------|
+| 0         | Success, including "no data" results and `skill install` when everything is already up to date  |
+| 1         | The request was fine but couldn't be completed: Banguat is unreachable, a file can't be written |
+| 2         | Fix the input and run again: unknown flag or command, missing value, bad date, unknown currency |
+
+For both, do what `help` says: for exit 2 change the command, for exit 1 it names what to retry or repair. If Banguat
+doesn't answer within about 10 seconds you get a service-unavailable error, so don't change `--currency`.
+`skill install` has no `--output`: its errors use `toon` when piped and `rich` in a terminal.

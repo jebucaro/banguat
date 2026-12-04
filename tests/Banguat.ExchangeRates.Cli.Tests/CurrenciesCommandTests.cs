@@ -1,5 +1,6 @@
 using Banguat.ExchangeRates;
 using Banguat.ExchangeRates.Cli.Commands;
+using Banguat.ExchangeRates.Cli.Errors;
 using Banguat.ExchangeRates.Common;
 using Banguat.ExchangeRates.Features;
 using CliFx.Infrastructure;
@@ -43,7 +44,7 @@ public class CurrenciesCommandTests
         _client.ListCurrenciesAsync().Returns(Result.Success(OneCurrency()));
         TestConsole testConsole = new TestConsole().Width(200);
         CurrenciesCommand command =
-            new(_client, testConsole) { Output = "rich" };
+            new(_client, testConsole, new ErrorReporter(testConsole)) { Output = "rich" };
 
         await command.ExecuteAsync(new FakeInMemoryConsole());
 
@@ -65,7 +66,7 @@ public class CurrenciesCommandTests
         _client.ListCurrenciesAsync().Returns(Result.Success(OneCurrency()));
         TestConsole testConsole = new TestConsole().Width(200);
         CurrenciesCommand command =
-            new(_client, testConsole) { Output = "rich" };
+            new(_client, testConsole, new ErrorReporter(testConsole)) { Output = "rich" };
 
         await command.ExecuteAsync(new FakeInMemoryConsole());
 
@@ -83,7 +84,7 @@ public class CurrenciesCommandTests
         _client.ListCurrenciesAsync().Returns(Result.Success(OneCurrency()));
         TestConsole testConsole = new TestConsole().Width(200);
         CurrenciesCommand command =
-            new(_client, testConsole) { Output = "json" };
+            new(_client, testConsole, new ErrorReporter(testConsole)) { Output = "json" };
 
         string stdOut = await CaptureStdOutAsync(() => command.ExecuteAsync(new FakeInMemoryConsole()));
 
@@ -100,7 +101,7 @@ public class CurrenciesCommandTests
         _client.ListCurrenciesAsync().Returns(Result.Success(OneCurrency()));
         TestConsole testConsole = new TestConsole().Width(200);
         CurrenciesCommand command =
-            new(_client, testConsole) { IsOutputRedirected = () => false };
+            new(_client, testConsole, new ErrorReporter(testConsole)) { IsOutputRedirected = () => false };
 
         await command.ExecuteAsync(new FakeInMemoryConsole());
 
@@ -118,7 +119,7 @@ public class CurrenciesCommandTests
             Result.Failure<ListCurrencies.Response>(Error.Failure("Banguat.Transport", "boom")));
         TestConsole testConsole = new TestConsole().Width(200);
         CurrenciesCommand command =
-            new(_client, testConsole) { IsOutputRedirected = () => false };
+            new(_client, testConsole, new ErrorReporter(testConsole)) { IsOutputRedirected = () => false };
 
         await command.ExecuteAsync(new FakeInMemoryConsole());
 
@@ -130,7 +131,10 @@ public class CurrenciesCommandTests
     {
         TestConsole testConsole = new TestConsole().Width(200);
         CurrenciesCommand command =
-            new(_client, testConsole) { IsOutputRedirected = () => false, Output = "xml" };
+            new(_client, testConsole, new ErrorReporter(testConsole))
+            {
+                IsOutputRedirected = () => false, Output = "xml"
+            };
 
         await command.ExecuteAsync(new FakeInMemoryConsole());
 
@@ -153,7 +157,7 @@ public class CurrenciesCommandTests
         _client.ListCurrenciesAsync().Returns(Result.Success(TwoCurrencies()));
         TestConsole testConsole = new TestConsole().Width(200);
         CurrenciesCommand command =
-            new(_client, testConsole) { Output = "json" };
+            new(_client, testConsole, new ErrorReporter(testConsole)) { Output = "json" };
 
         string stdOut = await CaptureStdOutAsync(() => command.ExecuteAsync(new FakeInMemoryConsole()));
 

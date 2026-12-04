@@ -6,6 +6,9 @@ namespace Banguat.ExchangeRates.Tests.Features;
 
 public class LookupRateHistoryTests
 {
+    private static readonly IRateCalendar Calendar =
+        new GuatemalaRateCalendar(new FixedTimeProvider(new DateTimeOffset(2026, 9, 23, 1, 0, 0, TimeSpan.Zero)));
+
     private readonly ICurrencyResolver _resolver = Substitute.For<ICurrencyResolver>();
 
     public LookupRateHistoryTests()
@@ -51,17 +54,15 @@ public class LookupRateHistoryTests
     }
 
     [Fact]
-    public async Task Handle_Should_ReportTheCurrencyFirst_WhenBothCurrencyAndDateAreBad()
+    public async Task Handle_Should_ReportTheDateFirst_WhenBothCurrencyAndDateAreBad()
     {
-        Error error = BanguatErrors.UnknownCurrency("nope", null);
-        _resolver.ResolveAsync("nope", Arg.Any<CancellationToken>()).Returns(Result.Failure<CurrencyCode>(error));
         RecordingQueryHandler<GetRateHistory.Query, GetRateHistory.Response> raw = EmptyHistory();
         LookupRateHistory.Handler handler = CreateHandler(raw);
 
         Result<LookupRateHistory.Response> result =
             await handler.Handle(new LookupRateHistory.Query("nope", "garbage"), CancellationToken.None);
 
-        Assert.Equal(error, result.Error);
+        Assert.Equal("Banguat.InvalidDate", result.Error.Code);
         Assert.Null(raw.LastQuery);
     }
 
@@ -83,18 +84,24 @@ public class LookupRateHistoryTests
         Assert.Null(raw.LastQuery);
     }
 
-    [Fact]
-    public async Task Handle_Should_PassMixedSinceAndFromThroughForTheRawHandlerToReject()
+    // Before the lookup, so bad input stays bad input during an outage.
+    [Theory]
+    [InlineData(null, null, null, "Banguat.InvalidHistoryRange")]
+    [InlineData("2026-01-05", "2026-01-05", null, "Banguat.InvalidHistoryRange")]
+    [InlineData("2099-01-01", null, null, "Banguat.DateInFuture")]
+    [InlineData(null, "2026-01-06", "2026-01-05", "Banguat.InvalidDateRange")]
+    public async Task Handle_Should_RejectBadDatesBeforeResolvingTheCurrency(
+        string? since, string? from, string? to, string expectedCode)
     {
-        Error error = BanguatErrors.InvalidHistoryRange();
-        RecordingQueryHandler<GetRateHistory.Query, GetRateHistory.Response> raw =
-            new(Result.Failure<GetRateHistory.Response>(error));
+        RecordingQueryHandler<GetRateHistory.Query, GetRateHistory.Response> raw = EmptyHistory();
         LookupRateHistory.Handler handler = CreateHandler(raw);
 
         Result<LookupRateHistory.Response> result = await handler.Handle(
-            new LookupRateHistory.Query("usd", "2026-01-05", "2026-01-05"), CancellationToken.None);
+            new LookupRateHistory.Query("usd", since, from, to), CancellationToken.None);
 
-        Assert.Equal(error, result.Error);
+        Assert.Equal(expectedCode, result.Error.Code);
+        Assert.Null(raw.LastQuery);
+        await _resolver.DidNotReceive().ResolveAsync(Arg.Any<string>(), Arg.Any<CancellationToken>());
     }
 
     private static RecordingQueryHandler<GetRateHistory.Query, GetRateHistory.Response> EmptyHistory()
@@ -106,6 +113,6 @@ public class LookupRateHistoryTests
     private LookupRateHistory.Handler CreateHandler(
         RecordingQueryHandler<GetRateHistory.Query, GetRateHistory.Response> raw)
     {
-        return new LookupRateHistory.Handler(_resolver, new BundledCurrencyAliasCatalog(), raw);
+        return new LookupRateHistory.Handler(_resolver, new BundledCurrencyAliasCatalog(), raw, Calendar);
     }
 }

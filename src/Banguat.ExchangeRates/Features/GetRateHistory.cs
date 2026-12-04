@@ -33,6 +33,21 @@ public static class GetRateHistory
 
     public sealed record Response(IReadOnlyList<RatePoint> Rates);
 
+    internal static Result ValidateDates(DateOnly? since, DateOnly? from, DateOnly? to, IRateCalendar calendar)
+    {
+        if (since is { } start && from is null && to is null)
+        {
+            return RateHistoryLimits.Validate(start, calendar.Today, calendar);
+        }
+
+        if (since is null && from is { } first && to is { } last)
+        {
+            return RateHistoryLimits.Validate(first, last, calendar);
+        }
+
+        return Result.Failure(BanguatErrors.InvalidHistoryRange());
+    }
+
     internal sealed class Handler(IBanguatSoapTransport transport, IRateCalendar calendar)
         : IQueryHandler<Query, Response>
     {
@@ -43,35 +58,16 @@ public static class GetRateHistory
         {
             Activity.Current?.SetTag("banguat.currency", query.Currency.Value);
 
-            string operationName;
-            XElement request;
-
-            // Only "since" alone or both ends are valid. Anything else is rejected before any network call, so
-            // hosts don't each copy the rule.
-            if (query is { Since: { } since, From: null, To: null })
+            // Checked before the network call, so hosts don't copy the rules.
+            Result valid = ValidateDates(query.Since, query.From, query.To, calendar);
+            if (valid.IsFailure)
             {
-                Result limits = RateHistoryLimits.Validate(since, calendar.Today, calendar);
-                if (limits.IsFailure)
-                {
-                    return Result.Failure<Response>(limits.Error);
-                }
+                return Result.Failure<Response>(valid.Error);
+            }
 
-                (operationName, request) = BuildSinceRequest(since, query.Currency);
-            }
-            else if (query is { Since: null, From: { } from, To: { } to })
-            {
-                Result limits = RateHistoryLimits.Validate(from, to, calendar);
-                if (limits.IsFailure)
-                {
-                    return Result.Failure<Response>(limits.Error);
-                }
-
-                (operationName, request) = BuildRangeRequest(from, to, query.Currency);
-            }
-            else
-            {
-                return Result.Failure<Response>(BanguatErrors.InvalidHistoryRange());
-            }
+            (string operationName, XElement request) = query.Since is { } since
+                ? BuildSinceRequest(since, query.Currency)
+                : BuildRangeRequest(query.From!.Value, query.To!.Value, query.Currency);
 
             Result<XDocument> transportResult = await transport.InvokeAsync(operationName, request, cancellationToken);
 

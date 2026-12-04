@@ -6,8 +6,6 @@ description: Use this skill whenever a task needs a Guatemalan Quetzal (GTQ) exc
 # Banguat Exchange Rates CLI
 
 `banguat-exchangerates-cli` queries Banguat's SOAP exchange-rate service for a currency's buy/sell rate against GTQ.
-If the binary isn't on PATH but you're in a checkout of its repo, use
-`dotnet run --project src/Banguat.ExchangeRates.Cli -- <command>` instead.
 
 | Command                                                                     | Purpose                                                            |
 |-----------------------------------------------------------------------------|--------------------------------------------------------------------|
@@ -24,7 +22,8 @@ If the binary isn't on PATH but you're in a checkout of its repo, use
 - **Leave the output format alone.** Captured output defaults to `toon`, a compact text format with the same fields as
   JSON, and you can read values straight from it. Add `-o json` only when you will feed the result to a script, for
   example to aggregate a long history. Never use `rich`: it is a human layout, not a stable format.
-- **Failures** print one message and exit non-zero. Check the exit code.
+- **Failures** print `error:` and `help:` on stdout and exit non-zero: 2 means fix the input, 1 means it couldn't be
+  completed. Either way, do what `help` says.
 - Read `reference.md` before parsing output: it has the output shapes, the "no data" responses, date limits and error
   formats.
 
