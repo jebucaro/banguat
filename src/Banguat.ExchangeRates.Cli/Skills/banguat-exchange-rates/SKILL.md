@@ -5,7 +5,7 @@ description: Use this skill whenever a task needs a Guatemalan Quetzal (GTQ) exc
 
 # Banguat Exchange Rates CLI
 
-`banguat-exchangerates-cli` queries Banguat's SOAP exchange-rate service for a currency's buy/sell rate against GTQ.
+`banguat-exchangerates-cli` queries Banguat's SOAP exchange-rate service for exchange rates. The unit depends on the currency, see Units.
 
 | Command                                                                     | Purpose                                                            |
 |-----------------------------------------------------------------------------|--------------------------------------------------------------------|
@@ -13,6 +13,24 @@ description: Use this skill whenever a task needs a Guatemalan Quetzal (GTQ) exc
 | `rate --currency <id\|alias>`                                               | Today's buy/sell rate (defaults to USD, code `2`)                  |
 | `rate history --since <yyyy-MM-dd> --currency <id\|alias>`                  | History from a date to today                                       |
 | `rate history --from <yyyy-MM-dd> --to <yyyy-MM-dd> --currency <id\|alias>` | History over a bounded range (exclusive with `--since`)            |
+
+## Units
+
+Responses carry no unit, and `buy`/`sell` are not always quetzales.
+
+| Currency (code)             | `buy`/`sell` mean | Quetzales per 1 unit |
+|-----------------------------|-------------------|----------------------|
+| USD (2)                     | GTQ per 1 USD     | the value itself     |
+| EUR (24), GBP (9), XDR (26) | USD per 1 unit    | value x USD rate     |
+| Other quoted currencies     | units per 1 USD   | USD rate / value     |
+
+- Always say the unit. For a GTQ figure on a non-USD currency, get the USD rate for the same date (each row's date
+  in a history) and say the result is calculated.
+- Multiplying: use the USD `buy` for `buy` and the USD `sell` for `sell`. Dividing swaps sides: GTQ buy is USD
+  buy / currency `sell`, GTQ sell is USD sell / currency `buy`.
+- Discontinued currencies return old rows, so report the date.
+- DEM, FRF, ITL, GTQ (1) and codes 22, 28 and 37 are unverified. Don't state a unit or convert them.
+- Except for USD, these directions were inferred from the size of published rates, Banguat's service doesn't say.
 
 ## Working rules
 
