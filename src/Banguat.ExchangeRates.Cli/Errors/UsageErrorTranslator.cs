@@ -35,10 +35,9 @@ internal static partial class UsageErrorTranslator
     }
 
     public static CliError Translate(
-        IReadOnlyList<CommandDescriptor> commands, Type? commandType, IReadOnlyList<string> args, string cliFxError)
+        IReadOnlyList<CommandDescriptor> commands, IReadOnlyList<string> args, string cliFxError)
     {
-        CommandDescriptor command = commands.FirstOrDefault(candidate => candidate.Type == commandType)
-                                    ?? commands.First(candidate => string.IsNullOrEmpty(candidate.Name));
+        CommandDescriptor command = FindCommand(commands, args);
         List<CommandOptionDescriptor> options = command.Inputs.OfType<CommandOptionDescriptor>().ToList();
 
         // --help and --version are switches, so a word after them fails to parse as a bool.
@@ -73,6 +72,14 @@ internal static partial class UsageErrorTranslator
         return error ?? CliError.Usage($"Invalid arguments for '{NameOf(command)}'.", ValidFlagsHelp(command, options));
     }
 
+    // CliFx prints any exception as ERROR and a stack trace. A value that fails to convert (a missing value, a word
+    // after --help) comes out that way too, as a FormatException, but it's the caller's mistake.
+    public static bool IsCrash(string cliFxError)
+    {
+        return cliFxError.StartsWith("ERROR", StringComparison.Ordinal)
+               && !cliFxError.Contains("System.FormatException:", StringComparison.Ordinal);
+    }
+
     // The command may not exist yet, so read --output from the args.
     public static OutputFormat ResolveFormat(IReadOnlyList<string> args, bool stdoutRedirected)
     {
@@ -90,6 +97,17 @@ internal static partial class UsageErrorTranslator
         }
 
         return OutputFormatResolver.Resolve(requested, stdoutRedirected);
+    }
+
+    // The same pick CliFx makes: the longest name the leading words spell, else the home command.
+    private static CommandDescriptor FindCommand(IReadOnlyList<CommandDescriptor> commands, IReadOnlyList<string> args)
+    {
+        List<string> words = args.TakeWhile(arg => !IsOption(arg)).ToList();
+
+        return Named(commands)
+                   .Where(command => StartsWith(words, command))
+                   .MaxBy(command => command.Name!.Split(' ').Length)
+               ?? commands.First(command => string.IsNullOrEmpty(command.Name));
     }
 
     private static CliError WordAfterHelpOrVersion(
@@ -287,7 +305,7 @@ internal static partial class UsageErrorTranslator
     }
 
     // "-5" is a value, CliFx reads it that way too.
-    private static bool IsOption(string token)
+    internal static bool IsOption(string token)
     {
         if (token.StartsWith("--", StringComparison.Ordinal))
         {
@@ -297,7 +315,7 @@ internal static partial class UsageErrorTranslator
         return token.Length > 1 && token[0] == '-' && char.IsLetter(token[1]);
     }
 
-    private static bool IsHelp(string token)
+    internal static bool IsHelp(string token)
     {
         return token == "-h" || string.Equals(token, "--help", StringComparison.OrdinalIgnoreCase);
     }

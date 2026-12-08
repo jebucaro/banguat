@@ -4,6 +4,7 @@ using Banguat.ExchangeRates.Cli.Output;
 using Banguat.ExchangeRates.Common;
 using CliFx.Binding;
 using Spectre.Console;
+using Spectre.Console.Rendering;
 
 namespace Banguat.ExchangeRates.Cli.Commands;
 
@@ -45,8 +46,22 @@ public abstract class BanguatCommandBase(IAnsiConsole console, IErrorReporter re
         return false;
     }
 
+    // Toon and json write the payload as is. Rich renders the view, then the next steps.
+    protected async Task WriteResultAsync(
+        OutputFormat format, object payload, Func<IRenderable> view, IReadOnlyList<string> hints)
+    {
+        if (format != OutputFormat.Rich)
+        {
+            await OutputWriter.WriteAsync(payload, format);
+            return;
+        }
+
+        Console.Write(view());
+        WriteNextSteps(hints);
+    }
+
     // Rich only. Toon and json carry hints and counts inside the payload.
-    protected void WriteNextSteps(IReadOnlyList<string> hints)
+    private void WriteNextSteps(IReadOnlyList<string> hints)
     {
         if (hints.Count == 0)
         {

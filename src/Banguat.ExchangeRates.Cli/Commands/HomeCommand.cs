@@ -38,13 +38,7 @@ public sealed partial class HomeCommand(IAnsiConsole console, IErrorReporter rep
 
         HomeResult result = new(new HomeInfo(Version, AppDescription), QuickStartItems);
 
-        if (format != OutputFormat.Rich)
-        {
-            await OutputWriter.WriteAsync(result, format);
-            return;
-        }
-
-        Console.Write(HomeView.Render(result));
+        await WriteResultAsync(format, result, () => HomeView.Render(result), []);
     }
 
     private static string ReadVersion()

@@ -13,15 +13,10 @@ public abstract class GuardedCommand(IErrorReporter reporter) : ICommand
 
     protected IErrorReporter Reporter { get; } = reporter;
 
-    // False means CliFx gave up on the arguments before running us.
-    public bool HasStarted { get; private set; }
-
     protected virtual string? RequestedFormat => null;
 
     public async ValueTask ExecuteAsync(IConsole console)
     {
-        HasStarted = true;
-
         try
         {
             await RunAsync();

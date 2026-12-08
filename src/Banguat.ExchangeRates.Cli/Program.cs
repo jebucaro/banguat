@@ -10,7 +10,6 @@ using Microsoft.Extensions.DependencyInjection;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
-using Scrutor;
 using Spectre.Console;
 
 namespace Banguat.ExchangeRates.Cli;
@@ -35,8 +34,8 @@ public static class Program
         }
     }
 
-    // CliFx's errors and help dumps go to a buffer so we can replace them. Only help and version reach the
-    // terminal.
+    // CliFx follows a usage error with a help dump on stdout, so everything but a help or version request runs
+    // against a buffer and its errors are replaced.
     internal static async Task<int> RunAsync(string[] args, IConsole terminal)
     {
         await using ServiceProvider serviceProvider = CreateServices().BuildServiceProvider(ProviderOptions);
@@ -54,8 +53,8 @@ public static class Program
         OutputFormat format = UsageErrorTranslator.ResolveFormat(args, Console.IsOutputRedirected);
 
         using FakeInMemoryConsole captured = new();
-        ActivationRecorder recorder = new(scope.ServiceProvider);
-        (CommandLineApplication app, IReadOnlyList<CommandDescriptor> commands) = BuildApp(captured, recorder);
+        (CommandLineApplication app, IReadOnlyList<CommandDescriptor> commands) =
+            BuildApp(captured, scope.ServiceProvider);
 
         if (UsageErrorTranslator.FindUnknownCommand(commands, args) is { } unknownCommand)
         {
@@ -63,40 +62,50 @@ public static class Program
             return Environment.ExitCode;
         }
 
-        int exitCode = await app.RunAsync(args);
-
-        // Expected failures already printed and set Environment.ExitCode, CliFx still returns 0.
-        if (recorder.Command is GuardedCommand { HasStarted: true })
+        // Straight to the terminal, to keep the colors.
+        if (HelpOrVersionRequest.IsRequested(args))
         {
-            return Environment.ExitCode != 0 ? Environment.ExitCode : exitCode;
-        }
-
-        if (exitCode == 0)
-        {
-            // Help or version, rerun on the real terminal to keep the colors.
-            (CommandLineApplication visible, _) = BuildApp(terminal, new ActivationRecorder(scope.ServiceProvider));
+            (CommandLineApplication visible, _) = BuildApp(terminal, scope.ServiceProvider);
             return await visible.RunAsync(args);
         }
 
-        if (recorder.Failure is { } failure)
+        int exitCode = await app.RunAsync(args);
+
+        if (exitCode == 0)
         {
-            CliError.WriteDetails(failure);
+            // Commands write through Spectre, never to CliFx's console, so anything here is help or version.
+            string printed = captured.ReadOutputString();
+
+            if (printed.Length > 0)
+            {
+                await terminal.Output.WriteAsync(printed);
+                return exitCode;
+            }
+
+            // Expected failures already printed and set Environment.ExitCode, CliFx still returns 0.
+            return Environment.ExitCode != 0 ? Environment.ExitCode : exitCode;
+        }
+
+        string cliFxError = captured.ReadErrorString();
+
+        if (UsageErrorTranslator.IsCrash(cliFxError))
+        {
+            CliError.WriteDetails(cliFxError);
             reporter.Report(CliError.Unexpected(), format);
             return Environment.ExitCode;
         }
 
-        CliError usage = UsageErrorTranslator.Translate(
-            commands, recorder.CommandType, args, captured.ReadErrorString());
-        reporter.Report(usage, format);
+        reporter.Report(UsageErrorTranslator.Translate(commands, args, cliFxError), format);
         return Environment.ExitCode;
     }
 
     private static (CommandLineApplication App, IReadOnlyList<CommandDescriptor> Commands) BuildApp(
-        IConsole console, ActivationRecorder recorder)
+        IConsole console, IServiceProvider services)
     {
         IReadOnlyList<CommandDescriptor> commands = [];
 
         CommandLineApplication app = new CommandLineApplicationBuilder()
+            // CliFx's own discovery; CreateServices registers the same commands in DI, ProgramServicesTests guards it.
             .AddCommandsFromThisAssembly()
             .SetExecutableName("banguat-exchangerates-cli")
             .SetVersion(HomeCommand.Version)
@@ -104,7 +113,7 @@ public static class Program
             .UseTypeInstantiator(declared =>
             {
                 commands = declared;
-                return recorder;
+                return services;
             })
             .Build();
 
@@ -136,10 +145,11 @@ public static class Program
         services.AddSingleton(AnsiConsole.Console);
         services.AddSingleton<IErrorReporter, ErrorReporter>();
 
-        services.Scan(scan => scan.FromAssembliesOf(typeof(Program))
-            .AddClasses(classes => classes.AssignableTo<ICommand>())
-            .AsSelf()
-            .WithTransientLifetime());
+        services.AddTransient<HomeCommand>();
+        services.AddTransient<RateCommand>();
+        services.AddTransient<RateHistoryCommand>();
+        services.AddTransient<CurrenciesCommand>();
+        services.AddTransient<SkillInstallCommand>();
 
         // Opt-in: telemetry only goes out over OTLP when OTEL_EXPORTER_OTLP_ENDPOINT is set (the Aspire dashboard,
         // say). The CLI never needs Aspire to run.

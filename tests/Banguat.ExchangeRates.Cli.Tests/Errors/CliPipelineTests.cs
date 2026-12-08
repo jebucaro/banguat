@@ -119,6 +119,66 @@ public class CliPipelineTests
         Assert.Empty(stdErr);
     }
 
+    // The up-front check misses this one, CliFx reads the word as the switch's value. The captured help is replayed.
+    [Fact]
+    public async Task HelpWithAValue_Should_StillPrintHelp()
+    {
+        (int exit, string stdOut, string stdErr) = await RunAsync("rate", "--help", "true", "-o", "json");
+
+        Assert.Equal(0, exit);
+        Assert.Contains("USAGE", stdOut);
+        Assert.Empty(stdErr);
+    }
+
+    [Fact]
+    public async Task VersionWithAValue_Should_StillPrintTheVersion()
+    {
+        (int exit, string stdOut, _) = await RunAsync("--version", "true");
+
+        Assert.Equal(0, exit);
+        Assert.Equal(HomeCommand.Version, stdOut.Trim());
+    }
+
+    // CliFx lets help win over a bad flag after it.
+    [Theory]
+    [InlineData("rate --help")]
+    [InlineData("rate --help --bogus -o json")]
+    public async Task HelpBeforeAnOption_Should_PrintHelpAndExitZero(string line)
+    {
+        (int exit, string stdOut, string stdErr) = await RunAsync(Split(line));
+
+        Assert.Equal(0, exit);
+        Assert.Contains("USAGE", stdOut);
+        Assert.Empty(stdErr);
+    }
+
+    // CliFx follows these with a help dump, an agent must see only the error.
+    [Theory]
+    [InlineData("rate --version -o json", "Unknown flag --version for 'rate'.")]
+    [InlineData("--help rate -o json", "Unexpected argument for --help or --version.")]
+    [InlineData("rate --help extra -o json", "Unexpected argument for --help or --version.")]
+    [InlineData("rate --help extra --help -o json", "Unexpected argument for --help or --version.")]
+    [InlineData("--help --version foo -o json", "Unexpected argument for --help or --version.")]
+    public async Task HelpOrVersionInTheWrongPlace_Should_PrintOnlyTheJsonError(string line, string message)
+    {
+        (int exit, string stdOut, string stdErr) = await RunAsync(Split(line));
+
+        Assert.Equal(ExitCodes.Usage, exit);
+        JsonObject error = Assert.IsType<JsonObject>(JsonNode.Parse(stdOut));
+        Assert.Equal(message, error["error"]!.GetValue<string>());
+        Assert.DoesNotContain("USAGE", stdOut);
+        Assert.Empty(stdErr);
+    }
+
+    [Fact]
+    public async Task ACommandFailure_Should_KeepTheCommandsExitCode()
+    {
+        (int exit, string stdOut, _) = await RunAsync("rate", "--currency", "zzz", "-o", "json");
+
+        Assert.Equal(ExitCodes.Usage, exit);
+        Assert.Contains("Unknown currency 'zzz'", JsonNode.Parse(stdOut)!["error"]!.GetValue<string>());
+    }
+
     [Fact]
     public async Task Version_Should_PrintTheSameVersionTheHomeViewShows()
     {

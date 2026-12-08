@@ -52,15 +52,7 @@ public sealed partial class RateCommand(
         string hint = HistoryHint(lookup);
         RateResult result = new(date, lookup.Currency, lookup.CurrencyAlias, buy, sell, [hint]);
 
-        if (format != OutputFormat.Rich)
-        {
-            await OutputWriter.WriteAsync(result, format);
-            return;
-        }
-
-        Console.Write(RateView.Render(result));
-
-        WriteNextSteps([hint]);
+        await WriteResultAsync(format, result, () => RateView.Render(result), [hint]);
     }
 
     private async Task WriteNoRateAsync(GetRate.Response lookup, OutputFormat format)

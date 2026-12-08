@@ -58,7 +58,6 @@ public class GuardedCommandTests
         await command.ExecuteAsync(new FakeInMemoryConsole());
 
         Assert.Equal(ExitCodes.Failure, Assert.Single(_reporter.Reports).Error.ExitCode);
-        Assert.True(command.HasStarted);
     }
 
     private sealed class ThrowingCommand(IErrorReporter reporter, Exception exception) : GuardedCommand(reporter)

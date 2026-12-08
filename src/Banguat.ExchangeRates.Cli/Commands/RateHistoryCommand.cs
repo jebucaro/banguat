@@ -62,19 +62,13 @@ public sealed partial class RateHistoryCommand(
             return;
         }
 
-        if (format != OutputFormat.Rich)
-        {
-            await OutputWriter.WriteAsync(history, format);
-            return;
-        }
-
-        if (history.Count == 0)
+        if (format == OutputFormat.Rich && history.Count == 0)
         {
             WriteNotice("No rate data found for the given range.");
             return;
         }
 
-        Console.Write(RateHistoryView.Render(history));
+        await WriteResultAsync(format, history, () => RateHistoryView.Render(history), []);
     }
 
     // The error code doesn't know which range you typed, and the other one fetches different data.

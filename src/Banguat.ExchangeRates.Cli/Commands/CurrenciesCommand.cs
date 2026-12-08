@@ -36,14 +36,6 @@ public sealed partial class CurrenciesCommand(
 
         CurrenciesResult result = new(response.Count, response.Currencies, Hints);
 
-        if (format != OutputFormat.Rich)
-        {
-            await OutputWriter.WriteAsync(result, format);
-            return;
-        }
-
-        Console.Write(CurrenciesView.Render(result));
-
-        WriteNextSteps(Hints);
+        await WriteResultAsync(format, result, () => CurrenciesView.Render(result), Hints);
     }
 }

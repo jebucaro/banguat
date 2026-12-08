@@ -108,11 +108,14 @@ return result.IsFailure ? result.Error.ToProblem() : TypedResults.Ok(result.Valu
    `cacheFor` deliberately. If another slice needs the same data, put the call in a shared service in `Currencies/`
    (namespace `Banguat.ExchangeRates`) and have the slice use that instead, as `ListCurrencies` uses `CurrencyCatalog`.
 2. Add `services.AddScoped<Name>();` in `DependencyInjection.cs`.
-3. Api: `Endpoints/<Name>Endpoint.cs` (the Api scans its own assembly for `IEndpoint`).
+3. Api: `Endpoints/<Name>Endpoint.cs`, then add `services.AddSingleton<IEndpoint, <Name>Endpoint>();` in
+   `AddApiEndpoints`.
 4. MCP: `Tools/<Name>Tool.cs` with `[McpServerToolType]`, then add `.WithTools<<Name>Tool>()` in
-   `Hosting/McpToolRegistration.cs`. Api endpoints (`IEndpoint`) and Cli commands (`ICommand`) are picked up by
-   scans, MCP tools are not: the attribute alone does not expose the tool.
-5. Cli: `Commands/<Name>Command.cs`, plus a view if it has rich output.
+   `Hosting/McpToolRegistration.cs`. The attribute alone does not expose the tool.
+5. Cli: `Commands/<Name>Command.cs`, plus a view if it has rich output, then add
+   `services.AddTransient<<Name>Command>();` in `Program.CreateServices`.
 6. Slice test in `tests/Banguat.ExchangeRates.Tests/Features/<Name>Tests.cs`, using `FakeBanguatSoapClient`.
 7. One test per host, substituting the slice: `Api.Tests/Endpoints`, `McpServer.Tests/Tools`, `Cli.Tests`.
+   All three hosts register explicitly (`AddApiEndpoints`, `Program.CreateServices`, `McpToolRegistration`), so each
+   needs its own line; the Api and Cli tests fail if one is forgotten.
 8. If the shape of a response changes, update the skills in the Cli and MCP projects.
