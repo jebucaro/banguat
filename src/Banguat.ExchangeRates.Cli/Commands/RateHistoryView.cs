@@ -9,7 +9,7 @@ namespace Banguat.ExchangeRates.Cli.Commands;
 
 internal static class RateHistoryView
 {
-    public static IRenderable Render(LookupRateHistory.Response result)
+    public static IRenderable Render(GetRateHistory.Response result)
     {
         SeriesStats? stats = SeriesStats.From(result.History.Select(p => (p.Date, p.Buy)).ToList());
         StatGrid? summary = stats is null
@@ -19,7 +19,7 @@ internal static class RateHistoryView
         return new Rows(BuildHeader(result, summary), BuildTable(result.History));
     }
 
-    private static Panel BuildHeader(LookupRateHistory.Response result, StatGrid? summary)
+    private static Panel BuildHeader(GetRateHistory.Response result, StatGrid? summary)
     {
         string first = Format(result.History.Min(p => p.Date));
         string last = Format(result.History.Max(p => p.Date));
@@ -31,7 +31,7 @@ internal static class RateHistoryView
             summary);
     }
 
-    private static StatGrid BuildSummary(SeriesStats stats, IReadOnlyList<LookupRateHistory.RatePoint> points,
+    private static StatGrid BuildSummary(SeriesStats stats, IReadOnlyList<GetRateHistory.RatePoint> points,
         bool includeChange)
     {
         // The header already names the range, so the year is only repeated when the series crosses a year boundary.
@@ -69,14 +69,14 @@ internal static class RateHistoryView
         return $"[{color}]{arrow} {absolute}[/] [grey]({percent})[/]";
     }
 
-    private static Table BuildTable(IReadOnlyList<LookupRateHistory.RatePoint> points)
+    private static Table BuildTable(IReadOnlyList<GetRateHistory.RatePoint> points)
     {
         Table table = new Table().Border(TableBorder.Rounded);
         table.AddColumn("[bold]Date[/]");
         table.AddColumn(new TableColumn("[bold]Buy[/]").RightAligned());
         table.AddColumn(new TableColumn("[bold]Sell[/]").RightAligned());
 
-        foreach (LookupRateHistory.RatePoint point in points)
+        foreach (GetRateHistory.RatePoint point in points)
         {
             table.AddRow(
                 new Markup($"[grey]{Format(point.Date)}[/]"),

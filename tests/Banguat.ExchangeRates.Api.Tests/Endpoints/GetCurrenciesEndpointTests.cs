@@ -10,7 +10,7 @@ namespace Banguat.ExchangeRates.Api.Tests.Endpoints;
 
 public class GetCurrenciesEndpointTests
 {
-    private readonly IBanguatExchangeRateClient _client = Substitute.For<IBanguatExchangeRateClient>();
+    private readonly ListCurrencies _listCurrencies = Substitute.For<ListCurrencies>();
 
     [Fact]
     public async Task HandleAsync_ReturnsTheListingAsIs()
@@ -21,10 +21,10 @@ public class GetCurrenciesEndpointTests
                 new ListCurrencies.CurrencyEntry(1, "Quetzales", "GTQ"),
                 new ListCurrencies.CurrencyEntry(2, "Dólares", "USD")
             ]);
-        _client.ListCurrenciesAsync(Arg.Any<CancellationToken>()).Returns(Result.Success(response));
+        _listCurrencies.ExecuteAsync(Arg.Any<CancellationToken>()).Returns(Result.Success(response));
 
         Results<Ok<ListCurrencies.Response>, ProblemHttpResult> result =
-            await GetCurrenciesEndpoint.HandleAsync(_client, CancellationToken.None);
+            await GetCurrenciesEndpoint.HandleAsync(_listCurrencies, CancellationToken.None);
 
         Ok<ListCurrencies.Response> ok = Assert.IsType<Ok<ListCurrencies.Response>>(result.Result);
         Assert.Equal(response, ok.Value);
@@ -33,11 +33,11 @@ public class GetCurrenciesEndpointTests
     [Fact]
     public async Task HandleAsync_TransportFailure_ReturnsProblem()
     {
-        _client.ListCurrenciesAsync(Arg.Any<CancellationToken>())
+        _listCurrencies.ExecuteAsync(Arg.Any<CancellationToken>())
             .Returns(Result.Failure<ListCurrencies.Response>(Error.Failure("Banguat.TransportFailure", "boom")));
 
         Results<Ok<ListCurrencies.Response>, ProblemHttpResult> result =
-            await GetCurrenciesEndpoint.HandleAsync(_client, CancellationToken.None);
+            await GetCurrenciesEndpoint.HandleAsync(_listCurrencies, CancellationToken.None);
 
         ProblemHttpResult problem = Assert.IsType<ProblemHttpResult>(result.Result);
         Assert.Equal(StatusCodes.Status500InternalServerError, problem.StatusCode);

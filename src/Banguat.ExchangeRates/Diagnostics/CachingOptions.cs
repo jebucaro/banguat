@@ -4,6 +4,6 @@ public sealed class CachingOptions
 {
     public const string SectionName = "Caching";
 
-    // Keyed by slice name, e.g. "GetRateHistory".
+    // Keyed by SOAP operation name, e.g. "TipoCambioRangoMoneda".
     public Dictionary<string, TimeSpan> DurationOverrides { get; init; } = new();
 }

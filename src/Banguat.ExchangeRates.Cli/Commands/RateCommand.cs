@@ -20,7 +20,7 @@ public sealed record RateEmptyResult(int Currency, string? CurrencyAlias, string
 [Command("rate",
     Description = "Show today's buy/sell rate for a currency. Defaults to USD (2) if --currency is omitted.")]
 public sealed partial class RateCommand(
-    IBanguatExchangeRateClient client,
+    GetRate getRate,
     IAnsiConsole console,
     IErrorReporter reporter)
     : BanguatCommandBase(console, reporter)
@@ -38,7 +38,7 @@ public sealed partial class RateCommand(
             return;
         }
 
-        if (!TryUnwrap(await client.LookupRateAsync(Currency), format, out LookupRate.Response lookup))
+        if (!TryUnwrap(await getRate.ExecuteAsync(Currency), format, out GetRate.Response lookup))
         {
             return;
         }
@@ -63,7 +63,7 @@ public sealed partial class RateCommand(
         WriteNextSteps([hint]);
     }
 
-    private async Task WriteNoRateAsync(LookupRate.Response lookup, OutputFormat format)
+    private async Task WriteNoRateAsync(GetRate.Response lookup, OutputFormat format)
     {
         if (format == OutputFormat.Rich)
         {
@@ -80,7 +80,7 @@ public sealed partial class RateCommand(
         await OutputWriter.WriteAsync(empty, format);
     }
 
-    private static string HistoryHint(LookupRate.Response lookup)
+    private static string HistoryHint(GetRate.Response lookup)
     {
         return $"rate history --since <date> --currency {lookup.CurrencyAlias ?? lookup.Currency.ToString()}";
     }

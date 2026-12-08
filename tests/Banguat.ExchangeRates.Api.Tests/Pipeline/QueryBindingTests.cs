@@ -24,8 +24,8 @@ public sealed class QueryBindingTests : IDisposable
     [Fact]
     public async Task GetRateHistory_BindsSinceFromAndToFromTheQueryString()
     {
-        _factory.Client.LookupRateHistoryAsync("usd", null, "2026-08-01", "2026-08-02", Arg.Any<CancellationToken>())
-            .Returns(Result.Success(new LookupRateHistory.Response(2, "USD", 0, [])));
+        _factory.GetRateHistory.ExecuteAsync("usd", null, "2026-08-01", "2026-08-02", Arg.Any<CancellationToken>())
+            .Returns(Result.Success(new GetRateHistory.Response(2, "USD", 0, [])));
 
         using HttpResponseMessage
             response = await _http.GetAsync("/v1/rates/usd/history?from=2026-08-01&to=2026-08-02");
@@ -36,8 +36,8 @@ public sealed class QueryBindingTests : IDisposable
     [Fact]
     public async Task GetRateHistory_BadDate_Returns400WithTheInvalidDateCode()
     {
-        _factory.Client.LookupRateHistoryAsync("usd", "nope", null, null, Arg.Any<CancellationToken>())
-            .Returns(Result.Failure<LookupRateHistory.Response>(BanguatErrors.InvalidDate("since", "nope")));
+        _factory.GetRateHistory.ExecuteAsync("usd", "nope", null, null, Arg.Any<CancellationToken>())
+            .Returns(Result.Failure<GetRateHistory.Response>(BanguatErrors.InvalidDate("since", "nope")));
 
         using HttpResponseMessage response = await _http.GetAsync("/v1/rates/usd/history?since=nope");
 

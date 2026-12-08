@@ -21,16 +21,16 @@ public sealed class GetRateHistoryEndpoint : IEndpoint
             .ProducesProblem(StatusCodes.Status504GatewayTimeout);
     }
 
-    internal static async Task<Results<Ok<LookupRateHistory.Response>, ProblemHttpResult>> HandleAsync(
+    internal static async Task<Results<Ok<GetRateHistory.Response>, ProblemHttpResult>> HandleAsync(
         string currency,
         [FromQuery] string? since,
         [FromQuery] string? from,
         [FromQuery] string? to,
-        IBanguatExchangeRateClient client,
+        GetRateHistory getRateHistory,
         CancellationToken cancellationToken)
     {
-        Result<LookupRateHistory.Response> result =
-            await client.LookupRateHistoryAsync(currency, since, from, to, cancellationToken);
+        Result<GetRateHistory.Response> result =
+            await getRateHistory.ExecuteAsync(currency, since, from, to, cancellationToken);
 
         return result.IsFailure ? result.Error.ToProblem() : TypedResults.Ok(result.Value);
     }

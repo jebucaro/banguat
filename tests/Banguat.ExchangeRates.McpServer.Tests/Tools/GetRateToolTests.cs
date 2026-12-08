@@ -9,16 +9,16 @@ namespace Banguat.ExchangeRates.McpServer.Tests.Tools;
 
 public class GetRateToolTests
 {
-    private readonly IBanguatExchangeRateClient _client = Substitute.For<IBanguatExchangeRateClient>();
+    private readonly GetRate _getRate = Substitute.For<GetRate>();
 
     [Fact]
     public async Task GetRateAsync_ReturnsTheLookupAsIs()
     {
-        LookupRate.Response response = new(2, "USD", new DateOnly(2026, 8, 18), 7.62157m, 7.62157m);
-        _client.LookupRateAsync("usd", Arg.Any<CancellationToken>()).Returns(Result.Success(response));
-        GetRateTool tool = new(_client);
+        GetRate.Response response = new(2, "USD", new DateOnly(2026, 8, 18), 7.62157m, 7.62157m);
+        _getRate.ExecuteAsync("usd", Arg.Any<CancellationToken>()).Returns(Result.Success(response));
+        GetRateTool tool = new(_getRate);
 
-        LookupRate.Response result = await tool.GetRateAsync("usd", CancellationToken.None);
+        GetRate.Response result = await tool.GetRateAsync("usd", CancellationToken.None);
 
         Assert.Equal(response, result);
     }
@@ -26,9 +26,9 @@ public class GetRateToolTests
     [Fact]
     public async Task GetRateAsync_UnknownCurrency_ThrowsMcpExceptionPointingAtGetCurrencies()
     {
-        _client.LookupRateAsync("not-a-currency", Arg.Any<CancellationToken>())
-            .Returns(Result.Failure<LookupRate.Response>(BanguatErrors.UnknownCurrency("not-a-currency", null)));
-        GetRateTool tool = new(_client);
+        _getRate.ExecuteAsync("not-a-currency", Arg.Any<CancellationToken>())
+            .Returns(Result.Failure<GetRate.Response>(BanguatErrors.UnknownCurrency("not-a-currency", null)));
+        GetRateTool tool = new(_getRate);
 
         McpException exception =
             await Assert.ThrowsAsync<McpException>(() => tool.GetRateAsync("not-a-currency", CancellationToken.None));
@@ -39,9 +39,9 @@ public class GetRateToolTests
     [Fact]
     public async Task GetRateAsync_RateTimesOut_ThrowsMcpExceptionWithGenericMessage()
     {
-        _client.LookupRateAsync("usd", Arg.Any<CancellationToken>())
-            .Returns(Result.Failure<LookupRate.Response>(BanguatErrors.Timeout()));
-        GetRateTool tool = new(_client);
+        _getRate.ExecuteAsync("usd", Arg.Any<CancellationToken>())
+            .Returns(Result.Failure<GetRate.Response>(BanguatErrors.Timeout()));
+        GetRateTool tool = new(_getRate);
 
         McpException exception =
             await Assert.ThrowsAsync<McpException>(() => tool.GetRateAsync("usd", CancellationToken.None));

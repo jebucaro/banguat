@@ -6,16 +6,16 @@ using ModelContextProtocol.Server;
 namespace Banguat.ExchangeRates.McpServer.Tools;
 
 [McpServerToolType]
-public sealed class GetRateTool(IBanguatExchangeRateClient client)
+public sealed class GetRateTool(GetRate getRate)
 {
     [McpServerTool(Name = "get_rate")]
     [Description("Gets today's buy/sell exchange rate for a currency. Defaults to USD if currency is omitted.")]
-    public async Task<LookupRate.Response> GetRateAsync(
+    public async Task<GetRate.Response> GetRateAsync(
         [Description(CurrencyArgument.Description)]
         string currency = "usd",
         CancellationToken cancellationToken = default)
     {
-        Result<LookupRate.Response> result = await client.LookupRateAsync(currency, cancellationToken);
+        Result<GetRate.Response> result = await getRate.ExecuteAsync(currency, cancellationToken);
 
         if (result.IsFailure)
         {

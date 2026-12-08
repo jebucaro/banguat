@@ -13,7 +13,7 @@ namespace Banguat.ExchangeRates.Cli.Commands;
                   "range (--from/--to), at most 366 days from 1989-11-06 onward. Defaults to USD (2) if " +
                   "--currency is omitted.")]
 public sealed partial class RateHistoryCommand(
-    IBanguatExchangeRateClient client,
+    GetRateHistory getRateHistory,
     IAnsiConsole console,
     IErrorReporter reporter)
     : BanguatCommandBase(console, reporter)
@@ -56,8 +56,8 @@ public sealed partial class RateHistoryCommand(
             return;
         }
 
-        if (!TryUnwrap(await client.LookupRateHistoryAsync(Currency, Since, From, To), format,
-                out LookupRateHistory.Response history, MapError))
+        if (!TryUnwrap(await getRateHistory.ExecuteAsync(Currency, Since, From, To), format,
+                out GetRateHistory.Response history, MapError))
         {
             return;
         }

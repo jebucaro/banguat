@@ -9,7 +9,7 @@ namespace Banguat.ExchangeRates.McpServer.Tests.Tools;
 
 public class GetCurrenciesToolTests
 {
-    private readonly IBanguatExchangeRateClient _client = Substitute.For<IBanguatExchangeRateClient>();
+    private readonly ListCurrencies _listCurrencies = Substitute.For<ListCurrencies>();
 
     [Fact]
     public async Task GetCurrenciesAsync_ReturnsTheListingAsIs()
@@ -20,8 +20,8 @@ public class GetCurrenciesToolTests
                 new ListCurrencies.CurrencyEntry(1, "Quetzales", "GTQ"),
                 new ListCurrencies.CurrencyEntry(2, "Dólares", "USD")
             ]);
-        _client.ListCurrenciesAsync(Arg.Any<CancellationToken>()).Returns(Result.Success(response));
-        GetCurrenciesTool tool = new(_client);
+        _listCurrencies.ExecuteAsync(Arg.Any<CancellationToken>()).Returns(Result.Success(response));
+        GetCurrenciesTool tool = new(_listCurrencies);
 
         ListCurrencies.Response result = await tool.GetCurrenciesAsync(CancellationToken.None);
 
@@ -31,9 +31,9 @@ public class GetCurrenciesToolTests
     [Fact]
     public async Task GetCurrenciesAsync_TransportFailure_ThrowsMcpException()
     {
-        _client.ListCurrenciesAsync(Arg.Any<CancellationToken>())
+        _listCurrencies.ExecuteAsync(Arg.Any<CancellationToken>())
             .Returns(Result.Failure<ListCurrencies.Response>(Error.Failure("transport", "boom")));
-        GetCurrenciesTool tool = new(_client);
+        GetCurrenciesTool tool = new(_listCurrencies);
 
         McpException exception =
             await Assert.ThrowsAsync<McpException>(() => tool.GetCurrenciesAsync(CancellationToken.None));

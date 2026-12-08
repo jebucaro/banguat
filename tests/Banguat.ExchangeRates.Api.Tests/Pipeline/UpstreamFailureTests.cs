@@ -26,8 +26,8 @@ public sealed class UpstreamFailureTests : IDisposable
 
     private void GivenRateFails(Error error)
     {
-        _factory.Client.LookupRateAsync("usd", Arg.Any<CancellationToken>())
-            .Returns(Result.Failure<LookupRate.Response>(error));
+        _factory.GetRate.ExecuteAsync("usd", Arg.Any<CancellationToken>())
+            .Returns(Result.Failure<GetRate.Response>(error));
     }
 
     private static async Task AssertGatewayProblemAsync(HttpResponseMessage response, int status, Error error)
@@ -74,7 +74,7 @@ public sealed class UpstreamFailureTests : IDisposable
     [Fact]
     public async Task GetRate_UnexpectedException_ReturnsGeneric500Problem()
     {
-        _factory.Client.LookupRateAsync("usd", Arg.Any<CancellationToken>())
+        _factory.GetRate.ExecuteAsync("usd", Arg.Any<CancellationToken>())
             .ThrowsAsync(new InvalidOperationException("secret detail"));
 
         using HttpResponseMessage response = await _http.GetAsync("/v1/rates/usd");
@@ -87,8 +87,8 @@ public sealed class UpstreamFailureTests : IDisposable
     [Fact]
     public async Task GetRateHistory_UpstreamTimeout_Returns504()
     {
-        _factory.Client.LookupRateHistoryAsync("28", "2026-08-01", null, null, Arg.Any<CancellationToken>())
-            .Returns(Result.Failure<LookupRateHistory.Response>(BanguatErrors.Timeout()));
+        _factory.GetRateHistory.ExecuteAsync("28", "2026-08-01", null, null, Arg.Any<CancellationToken>())
+            .Returns(Result.Failure<GetRateHistory.Response>(BanguatErrors.Timeout()));
 
         using HttpResponseMessage response = await _http.GetAsync("/v1/rates/28/history?since=2026-08-01");
 

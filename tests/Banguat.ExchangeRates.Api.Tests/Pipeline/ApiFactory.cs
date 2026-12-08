@@ -1,4 +1,5 @@
 using Banguat.ExchangeRates;
+using Banguat.ExchangeRates.Features;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -12,7 +13,11 @@ namespace Banguat.ExchangeRates.Api.Tests.Pipeline;
 
 public sealed class ApiFactory : WebApplicationFactory<Program>
 {
-    public IBanguatExchangeRateClient Client { get; } = Substitute.For<IBanguatExchangeRateClient>();
+    public ListCurrencies ListCurrencies { get; } = Substitute.For<ListCurrencies>();
+
+    public GetRate GetRate { get; } = Substitute.For<GetRate>();
+
+    public GetRateHistory GetRateHistory { get; } = Substitute.For<GetRateHistory>();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -25,7 +30,9 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         {
             services.AddSingleton<IDistributedCache>(
                 new MemoryDistributedCache(Options.Create(new MemoryDistributedCacheOptions())));
-            services.AddScoped(_ => Client);
+            services.AddScoped(_ => ListCurrencies);
+            services.AddScoped(_ => GetRate);
+            services.AddScoped(_ => GetRateHistory);
         });
     }
 }

@@ -1,316 +1,311 @@
+using System.Diagnostics;
 using System.Xml.Linq;
 using Banguat.ExchangeRates.Common;
 using Banguat.ExchangeRates.Diagnostics;
 using Banguat.ExchangeRates.Features;
 using Banguat.ExchangeRates.Soap;
+using Banguat.ExchangeRates.Tests.Diagnostics;
 
 namespace Banguat.ExchangeRates.Tests.Features;
 
+[Collection(ActivityListenerCollection.Name)]
 public class GetRateHistoryTests
 {
     // 2026-09-23T01:00Z is 19:00 on the 22nd in Guatemala, so the UTC and local dates disagree on purpose.
     private static readonly IRateCalendar Calendar =
         new GuatemalaRateCalendar(new FixedTimeProvider(new DateTimeOffset(2026, 9, 23, 1, 0, 0, TimeSpan.Zero)));
 
-    [Fact]
-    public async Task Handle_Should_Since_ReturnRatePoints_OnSuccess()
-    {
-        XDocument document = XDocument.Parse(
-            """<?xml version="1.0" encoding="utf-8"?><soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"><soap:Body><TipoCambioFechaInicialMonedaResponse xmlns="http://www.banguat.gob.gt/variables/ws/"><TipoCambioFechaInicialMonedaResult><Vars><Var><moneda>18</moneda><fecha>17/08/2026</fecha><venta>17.0271</venta><compra>17.0241</compra></Var></Vars><TotalItems>1</TotalItems></TipoCambioFechaInicialMonedaResult></TipoCambioFechaInicialMonedaResponse></soap:Body></soap:Envelope>""");
-        FakeBanguatSoapTransport transport = new(Result.Success(document));
-        GetRateHistory.Handler handler = new(transport, Calendar);
+    private const string SinceOperation = "TipoCambioFechaInicialMoneda";
+    private const string RangeOperation = "TipoCambioRangoMoneda";
 
-        Result<GetRateHistory.Response> result = await handler.Handle(
-            new GetRateHistory.Query(new CurrencyCode(18), new DateOnly(2026, 8, 17)),
-            CancellationToken.None);
+    private static Result<XDocument> Reply(string operation, string? resultBody)
+    {
+        string result = resultBody is null ? string.Empty : $"<{operation}Result>{resultBody}</{operation}Result>";
+        return Result.Success(XDocument.Parse(
+            $"""<?xml version="1.0" encoding="utf-8"?><soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"><soap:Body><{operation}Response xmlns="http://www.banguat.gob.gt/variables/ws/">{result}</{operation}Response></soap:Body></soap:Envelope>"""));
+    }
+
+    private static Result<XDocument> Rows(
+        string operation, string date = "17/08/2026", string buy = "17.0241", string sell = "17.0271",
+        string totalItems = "1")
+    {
+        return Reply(
+            operation,
+            $"<Vars><Var><moneda>18</moneda><fecha>{date}</fecha><venta>{sell}</venta><compra>{buy}</compra></Var></Vars><TotalItems>{totalItems}</TotalItems>");
+    }
+
+    private static GetRateHistory CreateSlice(FakeBanguatSoapClient soap)
+    {
+        BundledCurrencyAliasCatalog aliases = new();
+        CurrencyResolver resolver = new(new CurrencyCatalog(soap, Calendar), aliases);
+        return new GetRateHistory(resolver, aliases, soap, Calendar);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_Should_UseSinceOperation_AndFormatDate_ddMMyyyy()
+    {
+        FakeBanguatSoapClient soap = new(Rows(SinceOperation));
+
+        Result<GetRateHistory.Response> result = await CreateSlice(soap).ExecuteAsync("18", since: "2026-08-17");
 
         Assert.True(result.IsSuccess);
-        GetRateHistory.RatePoint point = Assert.Single(result.Value.Rates);
-        Assert.Equal(17.0241m, point.Buy);
-        Assert.Equal(17.0271m, point.Sell);
-        Assert.Equal("TipoCambioFechaInicialMoneda", transport.LastOperationName);
-        Assert.Equal(
-            "17/08/2026",
-            transport.LastOperation!.Element(BanguatSoapNamespaces.Service + "fechainit")!.Value);
-        Assert.Equal(
-            "18",
-            transport.LastOperation!.Element(BanguatSoapNamespaces.Service + "moneda")!.Value);
+        GetRateHistory.RatePoint point = Assert.Single(result.Value.History);
+        Assert.Equal(new GetRateHistory.RatePoint(new DateOnly(2026, 8, 17), 17.0241m, 17.0271m), point);
+        Assert.Equal(SinceOperation, soap.LastOperationName);
+        Assert.Equal("17/08/2026", soap.LastOperation!.Element(BanguatSoapNamespaces.Service + "fechainit")!.Value);
+        Assert.Equal("18", soap.LastOperation!.Element(BanguatSoapNamespaces.Service + "moneda")!.Value);
     }
 
     [Fact]
-    public async Task Handle_Should_Since_ReturnUnexpectedShape_WhenResultMissing()
+    public async Task ExecuteAsync_Should_UseRangeOperation_ForFromTo()
     {
-        XDocument document = XDocument.Parse(
-            """<?xml version="1.0" encoding="utf-8"?><soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"><soap:Body><TipoCambioFechaInicialMonedaResponse xmlns="http://www.banguat.gob.gt/variables/ws/" /></soap:Body></soap:Envelope>""");
-        FakeBanguatSoapTransport transport = new(Result.Success(document));
-        GetRateHistory.Handler handler = new(transport, Calendar);
+        FakeBanguatSoapClient soap = new(Rows(RangeOperation, "03/08/2026", "17.2953", "17.2985"));
 
-        Result<GetRateHistory.Response> result = await handler.Handle(
-            new GetRateHistory.Query(new CurrencyCode(18), new DateOnly(2026, 8, 17)),
-            CancellationToken.None);
-
-        Assert.True(result.IsFailure);
-        Assert.Equal("Banguat.UnexpectedResponseShape", result.Error.Code);
-    }
-
-    [Fact]
-    public async Task Handle_Should_Since_PropagateTransportFailure()
-    {
-        FakeBanguatSoapTransport transport = new(
-            Result.Failure<XDocument>(BanguatErrors.TransportFailure()));
-        GetRateHistory.Handler handler = new(transport, Calendar);
-
-        Result<GetRateHistory.Response> result = await handler.Handle(
-            new GetRateHistory.Query(new CurrencyCode(18), new DateOnly(2026, 8, 17)),
-            CancellationToken.None);
-
-        Assert.True(result.IsFailure);
-        Assert.Equal("Banguat.TransportFailure", result.Error.Code);
-    }
-
-    [Fact]
-    public void GetCacheDuration_Should_Since_ExpireAtNextGuatemalaDay()
-    {
-        GetRateHistory.Query query = new(new CurrencyCode(24), new DateOnly(2020, 1, 1));
-
-        Assert.Equal(TimeSpan.FromHours(5), query.GetCacheDuration(Calendar));
-    }
-
-    [Fact]
-    public async Task Handle_Should_Since_ReturnUnexpectedShape_WhenARowHasEmptyVenta()
-    {
-        XDocument document = XDocument.Parse(
-            """<?xml version="1.0" encoding="utf-8"?><soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"><soap:Body><TipoCambioFechaInicialMonedaResponse xmlns="http://www.banguat.gob.gt/variables/ws/"><TipoCambioFechaInicialMonedaResult><Vars><Var><moneda>18</moneda><fecha>17/08/2026</fecha><venta></venta><compra>17.0241</compra></Var></Vars><TotalItems>1</TotalItems></TipoCambioFechaInicialMonedaResult></TipoCambioFechaInicialMonedaResponse></soap:Body></soap:Envelope>""");
-        FakeBanguatSoapTransport transport = new(Result.Success(document));
-        GetRateHistory.Handler handler = new(transport, Calendar);
-
-        Result<GetRateHistory.Response> result = await handler.Handle(
-            new GetRateHistory.Query(new CurrencyCode(18), new DateOnly(2026, 8, 17)), CancellationToken.None);
-
-        Assert.True(result.IsFailure);
-        Assert.Equal("Banguat.UnexpectedResponseShape", result.Error.Code);
-    }
-
-    [Fact]
-    public async Task Handle_Should_Since_ReturnUnexpectedShape_WhenTotalItemsExceedsRows()
-    {
-        XDocument document = XDocument.Parse(
-            """<?xml version="1.0" encoding="utf-8"?><soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"><soap:Body><TipoCambioFechaInicialMonedaResponse xmlns="http://www.banguat.gob.gt/variables/ws/"><TipoCambioFechaInicialMonedaResult><Vars><Var><moneda>18</moneda><fecha>17/08/2026</fecha><venta>17.0271</venta><compra>17.0241</compra></Var></Vars><TotalItems>6</TotalItems></TipoCambioFechaInicialMonedaResult></TipoCambioFechaInicialMonedaResponse></soap:Body></soap:Envelope>""");
-        FakeBanguatSoapTransport transport = new(Result.Success(document));
-        GetRateHistory.Handler handler = new(transport, Calendar);
-
-        Result<GetRateHistory.Response> result = await handler.Handle(
-            new GetRateHistory.Query(new CurrencyCode(18), new DateOnly(2026, 8, 17)), CancellationToken.None);
-
-        Assert.True(result.IsFailure);
-        Assert.Equal("Banguat.UnexpectedResponseShape", result.Error.Code);
-    }
-
-    [Fact]
-    public async Task Handle_Should_Range_ReturnRatePoints_OnSuccess()
-    {
-        XDocument document = XDocument.Parse(
-            """<?xml version="1.0" encoding="utf-8"?><soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"><soap:Body><TipoCambioRangoMonedaResponse xmlns="http://www.banguat.gob.gt/variables/ws/"><TipoCambioRangoMonedaResult><Vars><Var><moneda>18</moneda><fecha>03/08/2026</fecha><venta>17.2985</venta><compra>17.2953</compra></Var></Vars><TotalItems>1</TotalItems></TipoCambioRangoMonedaResult></TipoCambioRangoMonedaResponse></soap:Body></soap:Envelope>""");
-        FakeBanguatSoapTransport transport = new(Result.Success(document));
-        GetRateHistory.Handler handler = new(transport, Calendar);
-
-        Result<GetRateHistory.Response> result = await handler.Handle(
-            new GetRateHistory.Query(new CurrencyCode(18), From: new DateOnly(2026, 8, 1),
-                To: new DateOnly(2026, 8, 3)),
-            CancellationToken.None);
+        Result<GetRateHistory.Response> result =
+            await CreateSlice(soap).ExecuteAsync("18", from: "2026-08-01", to: "2026-08-03");
 
         Assert.True(result.IsSuccess);
-        GetRateHistory.RatePoint point = Assert.Single(result.Value.Rates);
+        GetRateHistory.RatePoint point = Assert.Single(result.Value.History);
         Assert.Equal(17.2953m, point.Buy);
         Assert.Equal(17.2985m, point.Sell);
-        Assert.Equal("TipoCambioRangoMoneda", transport.LastOperationName);
-        Assert.Equal(
-            "18",
-            transport.LastOperation!.Element(BanguatSoapNamespaces.Service + "moneda")!.Value);
-        Assert.Equal(
-            "01/08/2026",
-            transport.LastOperation!.Element(BanguatSoapNamespaces.Service + "fechainit")!.Value);
-        Assert.Equal(
-            "03/08/2026",
-            transport.LastOperation!.Element(BanguatSoapNamespaces.Service + "fechafin")!.Value);
+        Assert.Equal(RangeOperation, soap.LastOperationName);
+        Assert.Equal("18", soap.LastOperation!.Element(BanguatSoapNamespaces.Service + "moneda")!.Value);
+        Assert.Equal("01/08/2026", soap.LastOperation!.Element(BanguatSoapNamespaces.Service + "fechainit")!.Value);
+        Assert.Equal("03/08/2026", soap.LastOperation!.Element(BanguatSoapNamespaces.Service + "fechafin")!.Value);
     }
 
     [Fact]
-    public async Task Handle_Should_Range_ReturnInvalidDateRange_WhenToIsBeforeFrom()
+    public async Task ExecuteAsync_Should_ReturnCountAndPoints_WithTheAliasAttached()
     {
-        FakeBanguatSoapTransport transport = new(Result.Success(new XDocument()));
-        GetRateHistory.Handler handler = new(transport, Calendar);
+        FakeBanguatSoapClient soap = new(Reply(
+            RangeOperation,
+            "<Vars><Var><moneda>2</moneda><fecha>05/01/2026</fecha><venta>7.66</venta><compra>7.65</compra></Var>" +
+            "<Var><moneda>2</moneda><fecha>06/01/2026</fecha><venta>7.68</venta><compra>7.67</compra></Var></Vars>" +
+            "<TotalItems>2</TotalItems>"));
 
-        Result<GetRateHistory.Response> result = await handler.Handle(
-            new GetRateHistory.Query(new CurrencyCode(18), From: new DateOnly(2026, 8, 3),
-                To: new DateOnly(2026, 8, 1)),
-            CancellationToken.None);
+        Result<GetRateHistory.Response> result =
+            await CreateSlice(soap).ExecuteAsync("usd", from: "2026-01-05", to: "2026-01-06");
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(2, result.Value.Currency);
+        Assert.Equal("USD", result.Value.CurrencyAlias);
+        Assert.Equal(2, result.Value.Count);
+        Assert.Equal(result.Value.History.Count, result.Value.Count);
+        Assert.Equal(new GetRateHistory.RatePoint(new DateOnly(2026, 1, 6), 7.67m, 7.68m), result.Value.History[1]);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_Should_TreatWhitespaceDatesAsOmitted()
+    {
+        FakeBanguatSoapClient soap = new(Rows(SinceOperation));
+
+        Result<GetRateHistory.Response> result =
+            await CreateSlice(soap).ExecuteAsync("18", "2026-08-17", " ", "");
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(SinceOperation, soap.LastOperationName);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_Should_ReportDateError_BeforeAnyCurrencyLookup()
+    {
+        FakeBanguatSoapClient soap = new(Rows(SinceOperation));
+
+        // "18" is numeric, so resolving it would hit the catalog through the soap client.
+        Result<GetRateHistory.Response> result = await CreateSlice(soap).ExecuteAsync("18", "garbage");
 
         Assert.True(result.IsFailure);
-        Assert.Equal("Banguat.InvalidDateRange", result.Error.Code);
-        Assert.Null(transport.LastOperationName);
+        Assert.Equal("Banguat.InvalidDate", result.Error.Code);
+        Assert.Equal(0, soap.CallCount);
     }
 
     [Fact]
-    public async Task Handle_Should_Range_ReturnUnexpectedShape_WhenResultMissing()
+    public async Task ExecuteAsync_Should_ReportTheDate_WhenBothCurrencyAndDateAreBad()
     {
-        XDocument document = XDocument.Parse(
-            """<?xml version="1.0" encoding="utf-8"?><soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"><soap:Body><TipoCambioRangoMonedaResponse xmlns="http://www.banguat.gob.gt/variables/ws/" /></soap:Body></soap:Envelope>""");
-        FakeBanguatSoapTransport transport = new(Result.Success(document));
-        GetRateHistory.Handler handler = new(transport, Calendar);
+        FakeBanguatSoapClient soap = new(Rows(SinceOperation));
 
-        Result<GetRateHistory.Response> result = await handler.Handle(
-            new GetRateHistory.Query(new CurrencyCode(18), From: new DateOnly(2026, 8, 1),
-                To: new DateOnly(2026, 8, 3)),
-            CancellationToken.None);
+        Result<GetRateHistory.Response> result = await CreateSlice(soap).ExecuteAsync("nope", "garbage");
 
-        Assert.True(result.IsFailure);
-        Assert.Equal("Banguat.UnexpectedResponseShape", result.Error.Code);
+        Assert.Equal("Banguat.InvalidDate", result.Error.Code);
+        Assert.Equal(0, soap.CallCount);
+    }
+
+    [Theory]
+    [InlineData(null, null, null, "Banguat.InvalidHistoryRange")]
+    [InlineData("2026-01-05", "2026-01-05", null, "Banguat.InvalidHistoryRange")]
+    [InlineData("2099-01-01", null, null, "Banguat.DateInFuture")]
+    [InlineData(null, "2026-01-06", "2026-01-05", "Banguat.InvalidDateRange")]
+    public async Task ExecuteAsync_Should_RejectBadDates_WithoutCallingBanguat(
+        string? since, string? from, string? to, string expectedCode)
+    {
+        FakeBanguatSoapClient soap = new(Rows(SinceOperation));
+
+        Result<GetRateHistory.Response> result = await CreateSlice(soap).ExecuteAsync("usd", since, from, to);
+
+        Assert.Equal(expectedCode, result.Error.Code);
+        Assert.Equal(0, soap.CallCount);
     }
 
     [Fact]
-    public async Task Handle_Should_Range_PropagateTransportFailure()
+    public async Task ExecuteAsync_Should_ReturnUnknownCurrency_WithoutCallingSoap()
     {
-        FakeBanguatSoapTransport transport = new(
-            Result.Failure<XDocument>(BanguatErrors.TransportFailure()));
-        GetRateHistory.Handler handler = new(transport, Calendar);
+        FakeBanguatSoapClient soap = new(Rows(SinceOperation));
 
-        Result<GetRateHistory.Response> result = await handler.Handle(
-            new GetRateHistory.Query(new CurrencyCode(18), From: new DateOnly(2026, 8, 1),
-                To: new DateOnly(2026, 8, 3)),
-            CancellationToken.None);
+        Result<GetRateHistory.Response> result = await CreateSlice(soap).ExecuteAsync("nope", "2026-08-17");
 
-        Assert.True(result.IsFailure);
-        Assert.Equal("Banguat.TransportFailure", result.Error.Code);
+        Assert.Equal("Banguat.UnknownCurrency", result.Error.Code);
+        Assert.Equal(0, soap.CallCount);
     }
 
-    [Fact]
-    public void GetCacheDuration_Should_Range_ReturnStableHistory_WhenRangeEndedBeforeToday()
+    [Theory]
+    [InlineData(SinceOperation)]
+    [InlineData(RangeOperation)]
+    public async Task ExecuteAsync_Should_FailWithUnexpectedShape_WhenResultElementIsMissing(string operation)
     {
-        GetRateHistory.Query query = new(new CurrencyCode(24), From: new DateOnly(2020, 1, 1),
-            To: new DateOnly(2020, 1, 5));
+        FakeBanguatSoapClient soap = new(Reply(operation, null));
 
-        Assert.Equal(CacheDurationDefaults.StableHistory, query.GetCacheDuration(Calendar));
-    }
-
-    // Regression guard: the boundary used DateTime.UtcNow, so in the last six hours of a Guatemala day a range
-    // ending today looked like closed history and got cached for 24h.
-    [Fact]
-    public void GetCacheDuration_Should_Range_ExpireAtNextGuatemalaDay_WhenRangeEndsToday()
-    {
-        GetRateHistory.Query query = new(
-            new CurrencyCode(24), From: new DateOnly(2026, 9, 15), To: new DateOnly(2026, 9, 22));
-
-        // Here UTC is already the 23rd while Guatemala is still on the 22nd, so the old comparison took
-        // the wrong branch.
-        DateOnly utcToday = DateOnly.FromDateTime(new DateTime(2026, 9, 23, 1, 0, 0, DateTimeKind.Utc));
-        Assert.True(query.To!.Value < utcToday, "the superseded UTC check classified this range as closed history");
-        Assert.False(query.To!.Value < Calendar.Today, "the Guatemala calendar sees a range that reaches today");
-
-        Assert.Equal(TimeSpan.FromHours(5), query.GetCacheDuration(Calendar));
-        Assert.NotEqual(CacheDurationDefaults.StableHistory, query.GetCacheDuration(Calendar));
-    }
-
-    [Fact]
-    public async Task Handle_Should_Range_ReturnUnexpectedShape_WhenARowHasEmptyVenta()
-    {
-        XDocument document = XDocument.Parse(
-            """<?xml version="1.0" encoding="utf-8"?><soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"><soap:Body><TipoCambioRangoMonedaResponse xmlns="http://www.banguat.gob.gt/variables/ws/"><TipoCambioRangoMonedaResult><Vars><Var><moneda>18</moneda><fecha>03/08/2026</fecha><venta></venta><compra>17.2953</compra></Var></Vars><TotalItems>1</TotalItems></TipoCambioRangoMonedaResult></TipoCambioRangoMonedaResponse></soap:Body></soap:Envelope>""");
-        FakeBanguatSoapTransport transport = new(Result.Success(document));
-        GetRateHistory.Handler handler = new(transport, Calendar);
-
-        Result<GetRateHistory.Response> result = await handler.Handle(
-            new GetRateHistory.Query(new CurrencyCode(18), From: new DateOnly(2026, 8, 1),
-                To: new DateOnly(2026, 8, 3)), CancellationToken.None);
-
-        Assert.True(result.IsFailure);
-        Assert.Equal("Banguat.UnexpectedResponseShape", result.Error.Code);
-    }
-
-    [Fact]
-    public async Task Handle_Should_Range_ReturnUnexpectedShape_WhenTotalItemsExceedsRows()
-    {
-        XDocument document = XDocument.Parse(
-            """<?xml version="1.0" encoding="utf-8"?><soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"><soap:Body><TipoCambioRangoMonedaResponse xmlns="http://www.banguat.gob.gt/variables/ws/"><TipoCambioRangoMonedaResult><Vars><Var><moneda>18</moneda><fecha>03/08/2026</fecha><venta>17.2985</venta><compra>17.2953</compra></Var></Vars><TotalItems>6</TotalItems></TipoCambioRangoMonedaResult></TipoCambioRangoMonedaResponse></soap:Body></soap:Envelope>""");
-        FakeBanguatSoapTransport transport = new(Result.Success(document));
-        GetRateHistory.Handler handler = new(transport, Calendar);
-
-        Result<GetRateHistory.Response> result = await handler.Handle(
-            new GetRateHistory.Query(new CurrencyCode(18), From: new DateOnly(2026, 8, 1),
-                To: new DateOnly(2026, 8, 3)), CancellationToken.None);
+        Result<GetRateHistory.Response> result = await ExecuteFor(soap, operation);
 
         Assert.True(result.IsFailure);
         Assert.Equal("Banguat.UnexpectedResponseShape", result.Error.Code);
     }
 
     [Theory]
-    [InlineData(true, true, true)]
-    [InlineData(true, true, false)]
-    [InlineData(true, false, true)]
-    [InlineData(false, false, false)]
-    [InlineData(false, true, false)]
-    [InlineData(false, false, true)]
-    public async Task Handle_Should_ReturnInvalidHistoryRange_WhenDatesDoNotFormOneShape(
-        bool sinceGiven, bool fromGiven, bool toGiven)
+    [InlineData(SinceOperation)]
+    [InlineData(RangeOperation)]
+    public async Task ExecuteAsync_Should_FailWithUnexpectedShape_WhenTotalItemsExceedsRows(string operation)
     {
-        FakeBanguatSoapTransport transport = new(Result.Success(new XDocument()));
-        GetRateHistory.Handler handler = new(transport, Calendar);
-        GetRateHistory.Query query = new(
-            new CurrencyCode(18),
-            sinceGiven ? new DateOnly(2026, 8, 1) : null,
-            fromGiven ? new DateOnly(2026, 8, 1) : null,
-            toGiven ? new DateOnly(2026, 8, 3) : null);
+        FakeBanguatSoapClient soap = new(Rows(operation, totalItems: "6"));
 
-        Result<GetRateHistory.Response> result = await handler.Handle(query, CancellationToken.None);
+        Result<GetRateHistory.Response> result = await ExecuteFor(soap, operation);
 
         Assert.True(result.IsFailure);
-        Assert.Equal("Banguat.InvalidHistoryRange", result.Error.Code);
-        Assert.Equal(ErrorType.Validation, result.Error.Type);
-        Assert.Null(transport.LastOperationName);
+        Assert.Equal("Banguat.UnexpectedResponseShape", result.Error.Code);
+    }
+
+    [Theory]
+    [InlineData(SinceOperation)]
+    [InlineData(RangeOperation)]
+    public async Task ExecuteAsync_Should_FailWithUnexpectedShape_WhenARowHasEmptyVenta(string operation)
+    {
+        FakeBanguatSoapClient soap = new(Rows(operation, sell: ""));
+
+        Result<GetRateHistory.Response> result = await ExecuteFor(soap, operation);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("Banguat.UnexpectedResponseShape", result.Error.Code);
+    }
+
+    [Theory]
+    [InlineData(SinceOperation)]
+    [InlineData(RangeOperation)]
+    public async Task ExecuteAsync_Should_PassThroughSoapFailure(string operation)
+    {
+        Error error = BanguatErrors.TransportFailure();
+        FakeBanguatSoapClient soap = new(Result.Failure<XDocument>(error));
+
+        // An alias needs no catalog call, so the failure comes from the history call.
+        Result<GetRateHistory.Response> result = await ExecuteFor(soap, operation, "usd");
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(error, result.Error);
     }
 
     [Fact]
-    public async Task Handle_Should_Since_RejectWithoutCallingBanguat_WhenBeforeEarliestDate()
+    public async Task ExecuteAsync_Should_PassCacheFor_TimeUntilNextDay_ForSince()
     {
-        FakeBanguatSoapTransport transport = new(Result.Success(new XDocument()));
-        GetRateHistory.Handler handler = new(transport, Calendar);
+        FakeBanguatSoapClient soap = new(Rows(SinceOperation));
 
-        Result<GetRateHistory.Response> result = await handler.Handle(
-            new GetRateHistory.Query(new CurrencyCode(2), new DateOnly(1, 1, 1)), CancellationToken.None);
+        await CreateSlice(soap).ExecuteAsync("18", "2026-08-17");
 
-        Assert.True(result.IsFailure);
-        Assert.Equal("Banguat.DateBeforeEarliest", result.Error.Code);
-        Assert.Null(transport.LastOperationName);
-    }
-
-    // "since" runs to today, so an old start date is as wide as a decades-long explicit range.
-    [Fact]
-    public async Task Handle_Should_Since_RejectWithoutCallingBanguat_WhenSpanExceedsMaxDays()
-    {
-        FakeBanguatSoapTransport transport = new(Result.Success(new XDocument()));
-        GetRateHistory.Handler handler = new(transport, Calendar);
-
-        Result<GetRateHistory.Response> result = await handler.Handle(
-            new GetRateHistory.Query(new CurrencyCode(2), new DateOnly(2020, 1, 1)), CancellationToken.None);
-
-        Assert.True(result.IsFailure);
-        Assert.Equal("Banguat.DateRangeTooLong", result.Error.Code);
-        Assert.Null(transport.LastOperationName);
+        Assert.Equal(Calendar.TimeUntilNextDay, soap.LastCacheFor);
+        Assert.Equal(TimeSpan.FromHours(5), soap.LastCacheFor);
     }
 
     [Fact]
-    public async Task Handle_Should_Range_RejectWithoutCallingBanguat_WhenToIsInTheFuture()
+    public async Task ExecuteAsync_Should_PassCacheFor_LifetimeForRangeEnding_ForBoundedRange()
     {
-        FakeBanguatSoapTransport transport = new(Result.Success(new XDocument()));
-        GetRateHistory.Handler handler = new(transport, Calendar);
+        FakeBanguatSoapClient soap = new(Rows(RangeOperation));
 
-        Result<GetRateHistory.Response> result = await handler.Handle(
-            new GetRateHistory.Query(new CurrencyCode(2), From: new DateOnly(2026, 9, 1),
-                To: new DateOnly(2026, 9, 23)),
-            CancellationToken.None);
+        await CreateSlice(soap).ExecuteAsync("18", from: "2026-08-01", to: "2026-08-03");
 
-        Assert.True(result.IsFailure);
-        Assert.Equal("Banguat.DateInFuture", result.Error.Code);
-        Assert.Null(transport.LastOperationName);
+        Assert.Equal(Calendar.LifetimeForRangeEnding(new DateOnly(2026, 8, 3)), soap.LastCacheFor);
+        Assert.Equal(CacheDurationDefaults.StableHistory, soap.LastCacheFor);
+    }
+
+    // Regression guard: the boundary used DateTime.UtcNow, so in the last six hours of a Guatemala day a range
+    // ending today looked like closed history and got cached for 24h.
+    [Fact]
+    public async Task ExecuteAsync_Should_ExpireAtNextGuatemalaDay_WhenRangeEndsToday()
+    {
+        FakeBanguatSoapClient soap = new(Rows(RangeOperation));
+
+        await CreateSlice(soap).ExecuteAsync("18", from: "2026-09-15", to: "2026-09-22");
+
+        Assert.Equal(TimeSpan.FromHours(5), soap.LastCacheFor);
+        Assert.NotEqual(CacheDurationDefaults.StableHistory, soap.LastCacheFor);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_Should_TagActivityWithCurrencyAndSinceDate()
+    {
+        FakeBanguatSoapClient soap = new(Rows(SinceOperation));
+        using ListenedActivity probe = new();
+        Activity? activity = probe.Activity;
+
+        await CreateSlice(soap).ExecuteAsync("18", "2026-08-17");
+
+        Assert.Equal(18, activity!.GetTagItem("banguat.currency"));
+        Assert.Equal("2026-08-17", activity.GetTagItem("banguat.date.since"));
+        Assert.Null(activity.GetTagItem("banguat.date.from"));
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_Should_TagActivityWithCurrencyAndRangeDates()
+    {
+        FakeBanguatSoapClient soap = new(Rows(RangeOperation));
+        using ListenedActivity probe = new();
+        Activity? activity = probe.Activity;
+
+        await CreateSlice(soap).ExecuteAsync("18", from: "2026-08-01", to: "2026-08-03");
+
+        Assert.Equal(18, activity!.GetTagItem("banguat.currency"));
+        Assert.Equal("2026-08-01", activity.GetTagItem("banguat.date.from"));
+        Assert.Equal("2026-08-03", activity.GetTagItem("banguat.date.to"));
+        Assert.Null(activity.GetTagItem("banguat.date.since"));
+    }
+
+    private static Task<Result<GetRateHistory.Response>> ExecuteFor(
+        FakeBanguatSoapClient soap, string operation, string currency = "18")
+    {
+        return operation == SinceOperation
+            ? CreateSlice(soap).ExecuteAsync(currency, since: "2026-08-17")
+            : CreateSlice(soap).ExecuteAsync(currency, from: "2026-08-01", to: "2026-08-03");
+    }
+
+    // Owns the source, listener and activity so a test disposes all three.
+    private sealed class ListenedActivity : IDisposable
+    {
+        private readonly ActivitySource _source = new(BanguatExchangeRatesDiagnostics.ActivitySourceName);
+        private readonly ActivityListener _listener = new()
+        {
+            ShouldListenTo = source => source.Name == BanguatExchangeRatesDiagnostics.ActivitySourceName,
+            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData
+        };
+
+        public ListenedActivity()
+        {
+            ActivitySource.AddActivityListener(_listener);
+            Activity = _source.StartActivity("Probe");
+        }
+
+        public Activity? Activity { get; }
+
+        public void Dispose()
+        {
+            Activity?.Dispose();
+            _listener.Dispose();
+            _source.Dispose();
+        }
     }
 }

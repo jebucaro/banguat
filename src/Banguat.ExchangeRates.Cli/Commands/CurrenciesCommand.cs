@@ -11,7 +11,7 @@ public sealed record CurrenciesResult(int Count, IReadOnlyList<ListCurrencies.Cu
 
 [Command("currencies", Description = "List the currencies available from the Banguat exchange rate service.")]
 public sealed partial class CurrenciesCommand(
-    IBanguatExchangeRateClient client,
+    ListCurrencies listCurrencies,
     IAnsiConsole console,
     IErrorReporter reporter)
     : BanguatCommandBase(console, reporter)
@@ -29,7 +29,7 @@ public sealed partial class CurrenciesCommand(
             return;
         }
 
-        if (!TryUnwrap(await client.ListCurrenciesAsync(), format, out ListCurrencies.Response response))
+        if (!TryUnwrap(await listCurrencies.ExecuteAsync(), format, out ListCurrencies.Response response))
         {
             return;
         }

@@ -7,14 +7,14 @@ using ModelContextProtocol.Server;
 namespace Banguat.ExchangeRates.McpServer.Tools;
 
 [McpServerToolType]
-public sealed class GetCurrenciesTool(IBanguatExchangeRateClient client)
+public sealed class GetCurrenciesTool(ListCurrencies listCurrencies)
 {
     [McpServerTool(Name = "get_currencies")]
     [Description(
         "Lists the currencies available from the Banguat exchange rate service, with their numeric codes and display alias.")]
     public async Task<ListCurrencies.Response> GetCurrenciesAsync(CancellationToken cancellationToken = default)
     {
-        Result<ListCurrencies.Response> result = await client.ListCurrenciesAsync(cancellationToken);
+        Result<ListCurrencies.Response> result = await listCurrencies.ExecuteAsync(cancellationToken);
 
         if (result.IsFailure)
         {

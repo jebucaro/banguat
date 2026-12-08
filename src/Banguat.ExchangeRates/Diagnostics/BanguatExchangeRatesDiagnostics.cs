@@ -26,5 +26,5 @@ public static class BanguatExchangeRatesDiagnostics
     internal static readonly Counter<long> CacheLookupCount = Meter.CreateCounter<long>(
         "banguat.exchangerates.cache.lookups",
         "{lookup}",
-        "Number of cache lookups performed by CachingDecorator, tagged by outcome (hit/miss/error).");
+        "Number of cache lookups performed by BanguatSoapClient, tagged by outcome (hit/miss/error).");
 }

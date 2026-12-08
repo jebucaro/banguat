@@ -20,6 +20,8 @@ It was built for the talk "MCP no es la unica respuesta: CLI + Skills vs MCP par
 | `Banguat.ExchangeRates.Gateway`   | YARP in front of the other two: `/api` goes to the Api, `/mcp` to the MCP server.           |
 | `Banguat.ExchangeRates.AppHost`   | Aspire: runs everything locally and publishes to Azure Container Apps (see `deploy/`).      |
 
+Contributing to the library? Read [Code conventions](docs/conventions.md) first.
+
 ## Try it
 
 Build once first (`dotnet build Banguat.ExchangeRates.slnx`). The `--no-build` flags matter for stdio: a build

@@ -19,10 +19,10 @@ public sealed class GetRateEndpoint : IEndpoint
             .ProducesProblem(StatusCodes.Status504GatewayTimeout);
     }
 
-    internal static async Task<Results<Ok<LookupRate.Response>, ProblemHttpResult>> HandleAsync(
-        string currency, IBanguatExchangeRateClient client, CancellationToken cancellationToken)
+    internal static async Task<Results<Ok<GetRate.Response>, ProblemHttpResult>> HandleAsync(
+        string currency, GetRate getRate, CancellationToken cancellationToken)
     {
-        Result<LookupRate.Response> result = await client.LookupRateAsync(currency, cancellationToken);
+        Result<GetRate.Response> result = await getRate.ExecuteAsync(currency, cancellationToken);
 
         return result.IsFailure ? result.Error.ToProblem() : TypedResults.Ok(result.Value);
     }

@@ -1,12 +1,11 @@
 using Banguat.ExchangeRates.Common;
-using Banguat.ExchangeRates.Common.Messaging;
 using Banguat.ExchangeRates.Diagnostics;
+using Banguat.ExchangeRates.Features;
 using Banguat.ExchangeRates.Soap;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
-using Scrutor;
 
 namespace Banguat.ExchangeRates;
 
@@ -67,7 +66,7 @@ public static class DependencyInjection
 
         // Hosts that call AddServiceDefaults get the standard resilience pipeline on top. This timeout is what
         // bounds hosts without it, like the CLI.
-        services.AddHttpClient<IBanguatSoapTransport, BanguatSoapTransport>((provider, http) =>
+        services.AddHttpClient<IBanguatSoapClient, BanguatSoapClient>((provider, http) =>
         {
             BanguatExchangeRateClientOptions options =
                 provider.GetRequiredService<IOptions<BanguatExchangeRateClientOptions>>().Value;
@@ -75,20 +74,12 @@ public static class DependencyInjection
             http.Timeout = options.TotalTimeout;
         });
 
-        services.Scan(scan => scan.FromAssembliesOf(typeof(DependencyInjection))
-            .AddClasses(classes => classes
-                .AssignableTo(typeof(IQueryHandler<,>))
-                .Where(type => !type.IsGenericTypeDefinition), false)
-            .AsImplementedInterfaces()
-            .WithScopedLifetime());
-
-        services.Decorate(typeof(IQueryHandler<,>), typeof(TracingDecorator.QueryHandler<,>));
-        services.Decorate(typeof(IQueryHandler<,>), typeof(CachingDecorator.QueryHandler<,>));
-
-        services.AddScoped<IBanguatExchangeRateClient, BanguatExchangeRateClient>();
-
         services.AddSingleton<ICurrencyAliasCatalog, BundledCurrencyAliasCatalog>();
-        services.AddScoped<ICurrencyResolver, CurrencyResolver>();
+        services.AddScoped<CurrencyCatalog>();
+        services.AddScoped<ListCurrencies>();
+        services.AddScoped<GetRate>();
+        services.AddScoped<GetRateHistory>();
+        services.AddScoped<CurrencyResolver>();
 
         // TryAdd so a host or a test can bring its own clock.
         services.TryAddSingleton(TimeProvider.System);

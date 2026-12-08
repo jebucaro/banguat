@@ -13,24 +13,24 @@ namespace Banguat.ExchangeRates.Cli.Tests;
 [Collection("ConsoleOutRedirect")]
 public class RateHistoryCommandTests
 {
-    private readonly IBanguatExchangeRateClient _client = Substitute.For<IBanguatExchangeRateClient>();
+    private readonly GetRateHistory _getRateHistory = Substitute.For<GetRateHistory>();
     private readonly TestConsole _testConsole = new TestConsole().Width(200);
 
-    private static LookupRateHistory.Response OnePoint()
+    private static GetRateHistory.Response OnePoint()
     {
-        return new LookupRateHistory.Response(
-            24, "EUR", 1, [new LookupRateHistory.RatePoint(new DateOnly(2026, 8, 18), 1.1596m, 1.1597m)]);
+        return new GetRateHistory.Response(
+            24, "EUR", 1, [new GetRateHistory.RatePoint(new DateOnly(2026, 8, 18), 1.1596m, 1.1597m)]);
     }
 
-    private static LookupRateHistory.Response NoPoints(int currency = 24, string? alias = "EUR")
+    private static GetRateHistory.Response NoPoints(int currency = 24, string? alias = "EUR")
     {
-        return new LookupRateHistory.Response(currency, alias, 0, []);
+        return new GetRateHistory.Response(currency, alias, 0, []);
     }
 
     private void GivenHistory(string currency, string? since, string? from, string? to,
-        LookupRateHistory.Response response)
+        GetRateHistory.Response response)
     {
-        _client.LookupRateHistoryAsync(currency, since, from, to).Returns(Result.Success(response));
+        _getRateHistory.ExecuteAsync(currency, since, from, to).Returns(Result.Success(response));
     }
 
     // JSON mode writes to System.Console.Out directly (Spectre would wrap it), so these tests capture real stdout
@@ -57,14 +57,14 @@ public class RateHistoryCommandTests
     {
         GivenHistory("24", "2026-08-01", null, null, OnePoint());
         RateHistoryCommand command =
-            new(_client, _testConsole, new ErrorReporter(_testConsole))
+            new(_getRateHistory, _testConsole, new ErrorReporter(_testConsole))
             {
                 Since = "2026-08-01", Currency = "24", Output = "rich"
             };
 
         await command.ExecuteAsync(new FakeInMemoryConsole());
 
-        await _client.Received(1).LookupRateHistoryAsync("24", "2026-08-01", null, null);
+        await _getRateHistory.Received(1).ExecuteAsync("24", "2026-08-01", null, null);
         Assert.Contains("2026-08-18", _testConsole.Output);
         Assert.Contains(1.1596m.ToString(CultureInfo.InvariantCulture), _testConsole.Output);
         Assert.Contains("1 point", _testConsole.Output);
@@ -74,14 +74,14 @@ public class RateHistoryCommandTests
     public async Task ExecuteAsync_WithFromTo_RichMode_ForwardsTheRawDates()
     {
         GivenHistory("24", null, "2026-08-01", "2026-08-18", OnePoint());
-        RateHistoryCommand command = new(_client, _testConsole, new ErrorReporter(_testConsole))
+        RateHistoryCommand command = new(_getRateHistory, _testConsole, new ErrorReporter(_testConsole))
         {
             From = "2026-08-01", To = "2026-08-18", Currency = "24", Output = "rich"
         };
 
         await command.ExecuteAsync(new FakeInMemoryConsole());
 
-        await _client.Received(1).LookupRateHistoryAsync("24", null, "2026-08-01", "2026-08-18");
+        await _getRateHistory.Received(1).ExecuteAsync("24", null, "2026-08-01", "2026-08-18");
         Assert.Contains("2026-08-18", _testConsole.Output);
     }
 
@@ -90,7 +90,7 @@ public class RateHistoryCommandTests
     {
         GivenHistory("24", "2026-08-01", null, null, OnePoint());
         RateHistoryCommand command =
-            new(_client, _testConsole, new ErrorReporter(_testConsole))
+            new(_getRateHistory, _testConsole, new ErrorReporter(_testConsole))
             {
                 Since = "2026-08-01", Currency = "24", Output = "rich"
             };
@@ -106,7 +106,7 @@ public class RateHistoryCommandTests
     {
         GivenHistory("24", "2026-08-01", null, null, OnePoint());
         RateHistoryCommand command =
-            new(_client, _testConsole, new ErrorReporter(_testConsole))
+            new(_getRateHistory, _testConsole, new ErrorReporter(_testConsole))
             {
                 Since = "2026-08-01", Currency = "24", Output = "json"
             };
@@ -123,23 +123,23 @@ public class RateHistoryCommandTests
     public async Task ExecuteAsync_WhenCurrencyNotSet_DefaultsToUsd()
     {
         GivenHistory("2", "2026-08-01", null, null, NoPoints(2, "USD"));
-        RateHistoryCommand command = new(_client, _testConsole, new ErrorReporter(_testConsole))
+        RateHistoryCommand command = new(_getRateHistory, _testConsole, new ErrorReporter(_testConsole))
         {
             Since = "2026-08-01"
         };
 
         await command.ExecuteAsync(new FakeInMemoryConsole());
 
-        await _client.Received(1).LookupRateHistoryAsync("2", "2026-08-01", null, null);
+        await _getRateHistory.Received(1).ExecuteAsync("2", "2026-08-01", null, null);
     }
 
-    // Validity rules live in the library (see LookupRateHistoryTests). The command prints the library's message.
+    // Validity rules live in the library (see GetRateHistoryTests). The command prints the library's message.
     [Fact]
     public async Task ExecuteAsync_WhenHistoryRangeIsInvalid_WritesValidationError()
     {
-        _client.LookupRateHistoryAsync("2", null, null, null)
-            .Returns(Result.Failure<LookupRateHistory.Response>(BanguatErrors.InvalidHistoryRange()));
-        RateHistoryCommand command = new(_client, _testConsole, new ErrorReporter(_testConsole))
+        _getRateHistory.ExecuteAsync("2", null, null, null)
+            .Returns(Result.Failure<GetRateHistory.Response>(BanguatErrors.InvalidHistoryRange()));
+        RateHistoryCommand command = new(_getRateHistory, _testConsole, new ErrorReporter(_testConsole))
         {
             IsOutputRedirected = () => false
         };
@@ -152,9 +152,9 @@ public class RateHistoryCommandTests
     [Fact]
     public async Task ExecuteAsync_WhenADateIsInvalid_WritesTheLibraryDateError()
     {
-        _client.LookupRateHistoryAsync("2", "08/17/2026", null, null)
-            .Returns(Result.Failure<LookupRateHistory.Response>(BanguatErrors.InvalidDate("since", "08/17/2026")));
-        RateHistoryCommand command = new(_client, _testConsole, new ErrorReporter(_testConsole))
+        _getRateHistory.ExecuteAsync("2", "08/17/2026", null, null)
+            .Returns(Result.Failure<GetRateHistory.Response>(BanguatErrors.InvalidDate("since", "08/17/2026")));
+        RateHistoryCommand command = new(_getRateHistory, _testConsole, new ErrorReporter(_testConsole))
         {
             IsOutputRedirected = () => false, Since = "08/17/2026"
         };
@@ -170,7 +170,7 @@ public class RateHistoryCommandTests
     {
         GivenHistory("24", "2026-08-01", null, null, NoPoints());
         RateHistoryCommand command =
-            new(_client, _testConsole, new ErrorReporter(_testConsole))
+            new(_getRateHistory, _testConsole, new ErrorReporter(_testConsole))
             {
                 Since = "2026-08-01", Currency = "24", Output = "rich"
             };
@@ -184,7 +184,7 @@ public class RateHistoryCommandTests
     public async Task ExecuteAsync_WhenOutputNotSet_DefaultsToRich()
     {
         GivenHistory("24", "2026-08-01", null, null, OnePoint());
-        RateHistoryCommand command = new(_client, _testConsole, new ErrorReporter(_testConsole))
+        RateHistoryCommand command = new(_getRateHistory, _testConsole, new ErrorReporter(_testConsole))
         {
             Since = "2026-08-01", Currency = "24", IsOutputRedirected = () => false
         };
@@ -197,9 +197,9 @@ public class RateHistoryCommandTests
     [Fact]
     public async Task ExecuteAsync_WhenClientFails_WritesErrorToOutput()
     {
-        _client.LookupRateHistoryAsync("24", "2026-08-01", null, null).Returns(
-            Result.Failure<LookupRateHistory.Response>(Error.Failure("Banguat.Transport", "boom")));
-        RateHistoryCommand command = new(_client, _testConsole, new ErrorReporter(_testConsole))
+        _getRateHistory.ExecuteAsync("24", "2026-08-01", null, null).Returns(
+            Result.Failure<GetRateHistory.Response>(Error.Failure("Banguat.Transport", "boom")));
+        RateHistoryCommand command = new(_getRateHistory, _testConsole, new ErrorReporter(_testConsole))
         {
             IsOutputRedirected = () => false, Since = "2026-08-01", Currency = "24"
         };
@@ -212,9 +212,9 @@ public class RateHistoryCommandTests
     [Fact]
     public async Task ExecuteAsync_WhenCurrencyIsUnknown_WritesErrorWithSuggestionAndCurrenciesHint()
     {
-        _client.LookupRateHistoryAsync("USSD", "2026-08-01", null, null).Returns(
-            Result.Failure<LookupRateHistory.Response>(BanguatErrors.UnknownCurrency("USSD", "USD")));
-        RateHistoryCommand command = new(_client, _testConsole, new ErrorReporter(_testConsole))
+        _getRateHistory.ExecuteAsync("USSD", "2026-08-01", null, null).Returns(
+            Result.Failure<GetRateHistory.Response>(BanguatErrors.UnknownCurrency("USSD", "USD")));
+        RateHistoryCommand command = new(_getRateHistory, _testConsole, new ErrorReporter(_testConsole))
         {
             IsOutputRedirected = () => false, Since = "2026-08-01", Currency = "USSD"
         };

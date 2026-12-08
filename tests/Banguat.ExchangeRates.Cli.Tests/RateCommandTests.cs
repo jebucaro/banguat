@@ -13,22 +13,22 @@ namespace Banguat.ExchangeRates.Cli.Tests;
 [Collection("ConsoleOutRedirect")]
 public class RateCommandTests
 {
-    private readonly IBanguatExchangeRateClient _client = Substitute.For<IBanguatExchangeRateClient>();
+    private readonly GetRate _getRate = Substitute.For<GetRate>();
     private readonly TestConsole _testConsole = new TestConsole().Width(200);
 
-    private static LookupRate.Response Euro(decimal buy = 1.1596m, decimal sell = 1.1597m)
+    private static GetRate.Response Euro(decimal buy = 1.1596m, decimal sell = 1.1597m)
     {
-        return new LookupRate.Response(24, "EUR", new DateOnly(2026, 8, 18), buy, sell);
+        return new GetRate.Response(24, "EUR", new DateOnly(2026, 8, 18), buy, sell);
     }
 
-    private void GivenLookup(string currency, LookupRate.Response response)
+    private void GivenLookup(string currency, GetRate.Response response)
     {
-        _client.LookupRateAsync(currency).Returns(Result.Success(response));
+        _getRate.ExecuteAsync(currency, Arg.Any<CancellationToken>()).Returns(Result.Success(response));
     }
 
     private void GivenLookupFails(string currency, Error error)
     {
-        _client.LookupRateAsync(currency).Returns(Result.Failure<LookupRate.Response>(error));
+        _getRate.ExecuteAsync(currency, Arg.Any<CancellationToken>()).Returns(Result.Failure<GetRate.Response>(error));
     }
 
     // JSON mode writes to System.Console.Out directly (Spectre would wrap it), so these tests capture real stdout
@@ -54,7 +54,7 @@ public class RateCommandTests
     public async Task ExecuteAsync_RichMode_RendersRateAndHint()
     {
         GivenLookup("24", Euro());
-        RateCommand command = new(_client, _testConsole, new ErrorReporter(_testConsole))
+        RateCommand command = new(_getRate, _testConsole, new ErrorReporter(_testConsole))
         {
             Currency = "24", Output = "rich"
         };
@@ -71,8 +71,8 @@ public class RateCommandTests
     [Fact]
     public async Task ExecuteAsync_CurrencyWithoutAlias_HintFallsBackToTheNumericCode()
     {
-        GivenLookup("22", new LookupRate.Response(22, null, new DateOnly(2026, 8, 18), 2144.6m, 2150m));
-        RateCommand command = new(_client, _testConsole, new ErrorReporter(_testConsole))
+        GivenLookup("22", new GetRate.Response(22, null, new DateOnly(2026, 8, 18), 2144.6m, 2150m));
+        RateCommand command = new(_getRate, _testConsole, new ErrorReporter(_testConsole))
         {
             Currency = "22", Output = "rich"
         };
@@ -86,7 +86,7 @@ public class RateCommandTests
     public async Task ExecuteAsync_JsonMode_WritesStructuredPayloadWithAlias()
     {
         GivenLookup("24", Euro());
-        RateCommand command = new(_client, _testConsole, new ErrorReporter(_testConsole))
+        RateCommand command = new(_getRate, _testConsole, new ErrorReporter(_testConsole))
         {
             Currency = "24", Output = "json"
         };
@@ -102,19 +102,19 @@ public class RateCommandTests
     [Fact]
     public async Task ExecuteAsync_WhenCurrencyNotSet_DefaultsToUsd()
     {
-        GivenLookup("2", new LookupRate.Response(2, "USD", new DateOnly(2026, 8, 18), 7.6m, 7.6m));
-        RateCommand command = new(_client, _testConsole, new ErrorReporter(_testConsole));
+        GivenLookup("2", new GetRate.Response(2, "USD", new DateOnly(2026, 8, 18), 7.6m, 7.6m));
+        RateCommand command = new(_getRate, _testConsole, new ErrorReporter(_testConsole));
 
         await command.ExecuteAsync(new FakeInMemoryConsole());
 
-        await _client.Received(1).LookupRateAsync("2");
+        await _getRate.Received(1).ExecuteAsync("2", Arg.Any<CancellationToken>());
     }
 
     [Fact]
     public async Task ExecuteAsync_WhenNoRatePublished_RichMode_WritesEmptyMessage()
     {
-        GivenLookup("24", new LookupRate.Response(24, "EUR", null, null, null));
-        RateCommand command = new(_client, _testConsole, new ErrorReporter(_testConsole))
+        GivenLookup("24", new GetRate.Response(24, "EUR", null, null, null));
+        RateCommand command = new(_getRate, _testConsole, new ErrorReporter(_testConsole))
         {
             Currency = "24", Output = "rich"
         };
@@ -127,8 +127,8 @@ public class RateCommandTests
     [Fact]
     public async Task ExecuteAsync_WhenNoRatePublished_JsonMode_OmitsRateFields()
     {
-        GivenLookup("24", new LookupRate.Response(24, "EUR", null, null, null));
-        RateCommand command = new(_client, _testConsole, new ErrorReporter(_testConsole))
+        GivenLookup("24", new GetRate.Response(24, "EUR", null, null, null));
+        RateCommand command = new(_getRate, _testConsole, new ErrorReporter(_testConsole))
         {
             Currency = "24", Output = "json"
         };
@@ -144,7 +144,7 @@ public class RateCommandTests
     public async Task ExecuteAsync_WhenOutputNotSet_DefaultsToRich()
     {
         GivenLookup("24", Euro());
-        RateCommand command = new(_client, _testConsole, new ErrorReporter(_testConsole))
+        RateCommand command = new(_getRate, _testConsole, new ErrorReporter(_testConsole))
         {
             Currency = "24", IsOutputRedirected = () => false
         };
@@ -159,7 +159,7 @@ public class RateCommandTests
     public async Task ExecuteAsync_WhenClientFails_WritesErrorToOutput()
     {
         GivenLookupFails("24", Error.Failure("Banguat.Transport", "boom"));
-        RateCommand command = new(_client, _testConsole, new ErrorReporter(_testConsole))
+        RateCommand command = new(_getRate, _testConsole, new ErrorReporter(_testConsole))
         {
             Currency = "24", IsOutputRedirected = () => false
         };
@@ -173,7 +173,7 @@ public class RateCommandTests
     public async Task ExecuteAsync_WhenCurrencyIsUnknown_WritesErrorWithSuggestionAndCurrenciesHint()
     {
         GivenLookupFails("USSD", BanguatErrors.UnknownCurrency("USSD", "USD"));
-        RateCommand command = new(_client, _testConsole, new ErrorReporter(_testConsole))
+        RateCommand command = new(_getRate, _testConsole, new ErrorReporter(_testConsole))
         {
             Currency = "USSD", IsOutputRedirected = () => false
         };
@@ -191,7 +191,7 @@ public class RateCommandTests
     public async Task ExecuteAsync_WhenNumericCodeIsNotInCatalog_WritesJsonErrorWithIsoHint()
     {
         GivenLookupFails("840", BanguatErrors.UnknownCurrencyCode(840));
-        RateCommand command = new(_client, _testConsole, new ErrorReporter(_testConsole))
+        RateCommand command = new(_getRate, _testConsole, new ErrorReporter(_testConsole))
         {
             Currency = "840", Output = "json"
         };
@@ -209,7 +209,7 @@ public class RateCommandTests
     public async Task ExecuteAsync_WhenRateTimesOut_WritesGenericErrorWithoutHintAndSetsExitCode()
     {
         GivenLookupFails("USD", BanguatErrors.Timeout());
-        RateCommand command = new(_client, _testConsole, new ErrorReporter(_testConsole))
+        RateCommand command = new(_getRate, _testConsole, new ErrorReporter(_testConsole))
         {
             Currency = "USD", Output = "json"
         };
@@ -231,7 +231,7 @@ public class RateCommandTests
     [Fact]
     public async Task ExecuteAsync_WhenOutputIsInvalid_ExitsWithUsageCodeWithoutCallingBanguat()
     {
-        RateCommand command = new(_client, _testConsole, new ErrorReporter(_testConsole))
+        RateCommand command = new(_getRate, _testConsole, new ErrorReporter(_testConsole))
         {
             Output = "xml", IsOutputRedirected = () => false
         };
@@ -242,7 +242,7 @@ public class RateCommandTests
 
             Assert.Equal(ExitCodes.Usage, Environment.ExitCode);
             Assert.Contains("help: rate --output toon", _testConsole.Output);
-            await _client.DidNotReceive().LookupRateAsync(Arg.Any<string>());
+            await _getRate.DidNotReceive().ExecuteAsync(Arg.Any<string>(), Arg.Any<CancellationToken>());
         }
         finally
         {
@@ -253,9 +253,9 @@ public class RateCommandTests
     [Fact]
     public async Task ExecuteAsync_WhenTheClientThrows_ReportsAnUnexpectedErrorAndExitsOne()
     {
-        _client.LookupRateAsync("24")
-            .Returns<Result<LookupRate.Response>>(_ => throw new InvalidOperationException("boom"));
-        RateCommand command = new(_client, _testConsole, new ErrorReporter(_testConsole))
+        _getRate.ExecuteAsync("24", Arg.Any<CancellationToken>())
+            .Returns<Result<GetRate.Response>>(_ => throw new InvalidOperationException("boom"));
+        RateCommand command = new(_getRate, _testConsole, new ErrorReporter(_testConsole))
         {
             Currency = "24", IsOutputRedirected = () => false
         };

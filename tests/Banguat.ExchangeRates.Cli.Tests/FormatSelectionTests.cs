@@ -13,7 +13,9 @@ namespace Banguat.ExchangeRates.Cli.Tests;
 [Collection("ConsoleOutRedirect")]
 public class FormatSelectionTests
 {
-    private readonly IBanguatExchangeRateClient _client = Substitute.For<IBanguatExchangeRateClient>();
+    private readonly GetRateHistory _getRateHistory = Substitute.For<GetRateHistory>();
+    private readonly GetRate _getRate = Substitute.For<GetRate>();
+    private readonly ListCurrencies _listCurrencies = Substitute.For<ListCurrencies>();
     private readonly TestConsole _testConsole = new TestConsole().Width(200);
 
     private static async Task<string> CaptureStdOutAsync(Func<ValueTask> action)
@@ -35,20 +37,20 @@ public class FormatSelectionTests
 
     private RateCommand Rate(string? output, bool redirected, string currency = "24")
     {
-        _client.LookupRateAsync("24").Returns(Result.Success(
-            new LookupRate.Response(24, "EUR", new DateOnly(2026, 8, 18), 1.1596m, 1.1597m)));
-        _client.LookupRateAsync("nope").Returns(
-            Result.Failure<LookupRate.Response>(BanguatErrors.UnknownCurrency("nope", null)));
-        return new RateCommand(_client, _testConsole, new ErrorReporter(_testConsole))
+        _getRate.ExecuteAsync("24", Arg.Any<CancellationToken>()).Returns(Result.Success(
+            new GetRate.Response(24, "EUR", new DateOnly(2026, 8, 18), 1.1596m, 1.1597m)));
+        _getRate.ExecuteAsync("nope", Arg.Any<CancellationToken>()).Returns(
+            Result.Failure<GetRate.Response>(BanguatErrors.UnknownCurrency("nope", null)));
+        return new RateCommand(_getRate, _testConsole, new ErrorReporter(_testConsole))
         {
             Currency = currency, Output = output, IsOutputRedirected = () => redirected
         };
     }
 
-    private RateHistoryCommand History(string? output, bool redirected, LookupRateHistory.Response response)
+    private RateHistoryCommand History(string? output, bool redirected, GetRateHistory.Response response)
     {
-        _client.LookupRateHistoryAsync("24", "2026-08-01", null, null).Returns(Result.Success(response));
-        return new RateHistoryCommand(_client, _testConsole, new ErrorReporter(_testConsole))
+        _getRateHistory.ExecuteAsync("24", "2026-08-01", null, null).Returns(Result.Success(response));
+        return new RateHistoryCommand(_getRateHistory, _testConsole, new ErrorReporter(_testConsole))
         {
             Since = "2026-08-01", Currency = "24", Output = output, IsOutputRedirected = () => redirected
         };
@@ -77,8 +79,8 @@ public class FormatSelectionTests
     [Fact]
     public async Task RateHistory_WhenRedirected_WritesTabularToon()
     {
-        LookupRateHistory.Response response = new(
-            24, "EUR", 1, [new LookupRateHistory.RatePoint(new DateOnly(2026, 8, 18), 1.1596m, 1.1597m)]);
+        GetRateHistory.Response response = new(
+            24, "EUR", 1, [new GetRateHistory.RatePoint(new DateOnly(2026, 8, 18), 1.1596m, 1.1597m)]);
 
         string stdOut =
             await CaptureStdOutAsync(() => History(null, true, response).ExecuteAsync(new FakeInMemoryConsole()));
@@ -90,7 +92,7 @@ public class FormatSelectionTests
     public async Task RateHistory_WhenEmptyAndToon_MatchesEncodedJsonPayload()
     {
         string stdOut = await CaptureStdOutAsync(() =>
-            History("toon", false, new LookupRateHistory.Response(24, "EUR", 0, []))
+            History("toon", false, new GetRateHistory.Response(24, "EUR", 0, []))
                 .ExecuteAsync(new FakeInMemoryConsole()));
 
         string expected = OutputWriter.ToToon(new
@@ -103,9 +105,9 @@ public class FormatSelectionTests
     [Fact]
     public async Task Currencies_WhenRedirected_WritesTabularToon()
     {
-        _client.ListCurrenciesAsync().Returns(Result.Success(
+        _listCurrencies.ExecuteAsync(Arg.Any<CancellationToken>()).Returns(Result.Success(
             new ListCurrencies.Response(1, [new ListCurrencies.CurrencyEntry(24, "Euro", "EUR")])));
-        CurrenciesCommand command = new(_client, _testConsole, new ErrorReporter(_testConsole))
+        CurrenciesCommand command = new(_listCurrencies, _testConsole, new ErrorReporter(_testConsole))
         {
             IsOutputRedirected = () => true
         };

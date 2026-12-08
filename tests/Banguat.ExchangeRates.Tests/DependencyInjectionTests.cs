@@ -1,11 +1,8 @@
-using System.Diagnostics;
 using System.Xml.Linq;
 using Banguat.ExchangeRates.Common;
-using Banguat.ExchangeRates.Common.Messaging;
 using Banguat.ExchangeRates.Diagnostics;
 using Banguat.ExchangeRates.Features;
 using Banguat.ExchangeRates.Soap;
-using Banguat.ExchangeRates.Tests.Diagnostics;
 using Banguat.ExchangeRates.Tests.Features;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -14,7 +11,6 @@ using Microsoft.Extensions.Options;
 
 namespace Banguat.ExchangeRates.Tests;
 
-[Collection(ActivityListenerCollection.Name)]
 public class DependencyInjectionTests
 {
     [Fact]
@@ -27,57 +23,67 @@ public class DependencyInjectionTests
 
         using ServiceProvider provider = services.BuildServiceProvider();
         IHttpClientFactory httpClientFactory = provider.GetRequiredService<IHttpClientFactory>();
-        HttpClient httpClient = httpClientFactory.CreateClient(nameof(IBanguatSoapTransport));
+        HttpClient httpClient = httpClientFactory.CreateClient(nameof(IBanguatSoapClient));
 
         Assert.Equal(customAddress, httpClient.BaseAddress);
     }
 
     [Fact]
-    public void AddBanguatExchangeRates_Should_WrapHandlersWithCachingDecorator()
+    public void AddBanguatExchangeRates_Should_ResolveEachSlice()
     {
         ServiceCollection services = new();
         services.AddBanguatExchangeRates();
 
-        using ServiceProvider provider = services.BuildServiceProvider();
-
-        IQueryHandler<GetCurrentRate.Query, GetCurrentRate.Response> handler =
-            provider.GetRequiredService<IQueryHandler<GetCurrentRate.Query, GetCurrentRate.Response>>();
-
-        Assert.IsType<CachingDecorator.QueryHandler<GetCurrentRate.Query, GetCurrentRate.Response>>(handler);
-    }
-
-    [Fact]
-    public void AddBanguatExchangeRates_Should_ResolveCurrencyResolver()
-    {
-        ServiceCollection services = new();
-        services.AddBanguatExchangeRates();
-
-        using ServiceProvider provider = services.BuildServiceProvider(true);
+        using ServiceProvider provider = services.BuildServiceProvider(
+            new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
         using IServiceScope scope = provider.CreateScope();
 
-        ICurrencyResolver resolver = scope.ServiceProvider.GetRequiredService<ICurrencyResolver>();
-
-        Assert.IsType<CurrencyResolver>(resolver);
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<GetRate>());
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<ListCurrencies>());
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<GetRateHistory>());
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<CurrencyResolver>());
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<CurrencyCatalog>());
     }
 
     [Fact]
-    public async Task AddBanguatExchangeRates_Should_ResolveClientAndLookUpARate_ThroughTheWholeChain()
+    public async Task AddBanguatExchangeRates_Should_ResolveGetRate_ThroughTheWholeChain()
     {
         XDocument document = XDocument.Parse(
             """<?xml version="1.0" encoding="utf-8"?><soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"><soap:Body><VariablesResponse xmlns="http://www.banguat.gob.gt/variables/ws/"><VariablesResult><CambioDia><Var><moneda>18</moneda><fecha>17/08/2026</fecha><venta>17.0271</venta><compra>17.0241</compra></Var></CambioDia><TotalItems>1</TotalItems></VariablesResult></VariablesResponse></soap:Body></soap:Envelope>""");
         ServiceCollection services = new();
         services.AddBanguatExchangeRates();
-        services.AddScoped<IBanguatSoapTransport>(_ => new FakeBanguatSoapTransport(Result.Success(document)));
+        services.AddScoped<IBanguatSoapClient>(_ => new FakeBanguatSoapClient(Result.Success(document)));
 
         using ServiceProvider provider = services.BuildServiceProvider(true);
         using IServiceScope scope = provider.CreateScope();
-        IBanguatExchangeRateClient client = scope.ServiceProvider.GetRequiredService<IBanguatExchangeRateClient>();
+        GetRate getRate = scope.ServiceProvider.GetRequiredService<GetRate>();
 
-        Result<LookupRate.Response> result = await client.LookupRateAsync("18");
+        Result<GetRate.Response> result = await getRate.ExecuteAsync("18");
 
         Assert.True(result.IsSuccess);
         Assert.Equal(new DateOnly(2026, 8, 17), result.Value.Date);
         Assert.Equal(17.0241m, result.Value.Buy);
+    }
+
+    [Fact]
+    public async Task AddBanguatExchangeRates_Should_ResolveGetRateHistory_ThroughTheWholeChain()
+    {
+        XDocument document = XDocument.Parse(
+            """<?xml version="1.0" encoding="utf-8"?><soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"><soap:Body><TipoCambioFechaInicialMonedaResponse xmlns="http://www.banguat.gob.gt/variables/ws/"><TipoCambioFechaInicialMonedaResult><Vars><Var><moneda>2</moneda><fecha>17/08/2026</fecha><venta>7.62</venta><compra>7.61</compra></Var></Vars><TotalItems>1</TotalItems></TipoCambioFechaInicialMonedaResult></TipoCambioFechaInicialMonedaResponse></soap:Body></soap:Envelope>""");
+        ServiceCollection services = new();
+        services.AddBanguatExchangeRates();
+        services.AddScoped<IBanguatSoapClient>(_ => new FakeBanguatSoapClient(Result.Success(document)));
+        services.AddSingleton<TimeProvider>(new FixedTimeProvider(new DateTimeOffset(2026, 9, 23, 1, 0, 0, TimeSpan.Zero)));
+
+        using ServiceProvider provider = services.BuildServiceProvider(true);
+        using IServiceScope scope = provider.CreateScope();
+        GetRateHistory history = scope.ServiceProvider.GetRequiredService<GetRateHistory>();
+
+        Result<GetRateHistory.Response> result = await history.ExecuteAsync("usd", since: "2026-08-17");
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(1, result.Value.Count);
+        Assert.Equal(7.61m, result.Value.History[0].Buy);
     }
 
     [Fact]
@@ -142,7 +148,7 @@ public class DependencyInjectionTests
         {
             ["Banguat:BaseAddress"] = "https://example.test/TipoCambio.asmx",
             ["Banguat:TotalTimeout"] = "00:00:20",
-            ["Caching:DurationOverrides:GetRateHistory"] = "00:05:00"
+            ["Caching:DurationOverrides:Variables"] = "00:05:00"
         });
 
         builder.AddBanguatExchangeRates();
@@ -153,7 +159,7 @@ public class DependencyInjectionTests
         CachingOptions caching = host.Services.GetRequiredService<IOptions<CachingOptions>>().Value;
         Assert.Equal(new Uri("https://example.test/TipoCambio.asmx"), client.BaseAddress);
         Assert.Equal(TimeSpan.FromSeconds(20), client.TotalTimeout);
-        Assert.Equal(TimeSpan.FromMinutes(5), caching.DurationOverrides["GetRateHistory"]);
+        Assert.Equal(TimeSpan.FromMinutes(5), caching.DurationOverrides["Variables"]);
     }
 
     [Fact]
@@ -185,32 +191,5 @@ public class DependencyInjectionTests
         using IHost host = builder.Build();
 
         await Assert.ThrowsAsync<OptionsValidationException>(() => host.StartAsync());
-    }
-
-    [Fact]
-    public async Task AddBanguatExchangeRates_Should_RecordTracingActivity_ThroughResolvedHandlerChain()
-    {
-        List<Activity> activities = new();
-        using ActivityListener listener = new()
-        {
-            ShouldListenTo = source => source.Name == BanguatExchangeRatesDiagnostics.ActivitySourceName,
-            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData,
-            ActivityStopped = activities.Add
-        };
-        ActivitySource.AddActivityListener(listener);
-
-        ServiceCollection services = new();
-        services.AddBanguatExchangeRates();
-        services.AddScoped<IBanguatSoapTransport>(_ => new FakeBanguatSoapTransport(
-            Result.Failure<XDocument>(Error.Failure("Test.Fake", "fake"))));
-
-        using ServiceProvider provider = services.BuildServiceProvider();
-
-        IQueryHandler<GetAvailableCurrencies.Query, GetAvailableCurrencies.Response> handler =
-            provider.GetRequiredService<IQueryHandler<GetAvailableCurrencies.Query, GetAvailableCurrencies.Response>>();
-
-        await handler.Handle(new GetAvailableCurrencies.Query(), CancellationToken.None);
-
-        Assert.Contains(activities, a => a.GetTagItem("banguat.operation") as string == "GetAvailableCurrencies");
     }
 }

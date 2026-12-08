@@ -9,6 +9,8 @@ namespace Banguat.ExchangeRates.Tests.Soap;
 
 public class TimeoutBudgetTests
 {
+    private static readonly Func<XDocument, Result<XDocument>> Accept = Result.Success;
+
     private sealed class HangingHandler : HttpMessageHandler
     {
         protected override async Task<HttpResponseMessage> SendAsync(
@@ -23,18 +25,19 @@ public class TimeoutBudgetTests
     {
         ServiceCollection services = new();
         services.AddBanguatExchangeRates(configure);
-        services.AddHttpClient(nameof(IBanguatSoapTransport))
+        services.AddHttpClient(nameof(IBanguatSoapClient))
             .ConfigurePrimaryHttpMessageHandler(() => new HangingHandler());
 
         return services.BuildServiceProvider();
     }
 
-    private static Task<Result<XDocument>> InvokeAsync(
+    private static Task<Result<XDocument>> InvokeHangingAsync(
         IServiceProvider provider, CancellationToken cancellationToken = default)
     {
-        IBanguatSoapTransport transport = provider.GetRequiredService<IBanguatSoapTransport>();
+        IBanguatSoapClient transport = provider.GetRequiredService<IBanguatSoapClient>();
         return transport.InvokeAsync(
-            "TipoCambioDia", new XElement(BanguatSoapNamespaces.Service + "TipoCambioDia"), cancellationToken);
+            "TipoCambioDia", new XElement(BanguatSoapNamespaces.Service + "TipoCambioDia"), TimeSpan.Zero, Accept,
+            cancellationToken);
     }
 
     [Fact]
@@ -50,7 +53,7 @@ public class TimeoutBudgetTests
             options.TotalTimeout = TimeSpan.FromMilliseconds(300));
         Stopwatch stopwatch = Stopwatch.StartNew();
 
-        Result<XDocument> result = await InvokeAsync(provider);
+        Result<XDocument> result = await InvokeHangingAsync(provider);
 
         stopwatch.Stop();
         Assert.Equal("Banguat.Timeout", result.Error.Code);
@@ -63,6 +66,6 @@ public class TimeoutBudgetTests
         await using ServiceProvider provider = BuildProvider();
         using CancellationTokenSource cts = new(TimeSpan.FromMilliseconds(100));
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => InvokeAsync(provider, cts.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => InvokeHangingAsync(provider, cts.Token));
     }
 }

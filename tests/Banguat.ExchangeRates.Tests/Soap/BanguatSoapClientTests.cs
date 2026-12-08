@@ -7,16 +7,28 @@ using Banguat.ExchangeRates.Common;
 using Banguat.ExchangeRates.Diagnostics;
 using Banguat.ExchangeRates.Soap;
 using Banguat.ExchangeRates.Tests.Diagnostics;
+using Microsoft.Extensions.Caching.Distributed;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using Polly.CircuitBreaker;
 using Polly.Timeout;
 
 namespace Banguat.ExchangeRates.Tests.Soap;
 
 [Collection(ActivityListenerCollection.Name)]
-public class BanguatSoapTransportTests
+public class BanguatSoapClientTests
 {
     private static readonly Uri BaseAddress = new("https://banguat.example/TipoCambio.asmx");
+
+    private static readonly Func<XDocument, Result<XDocument>> Accept = Result.Success;
+
+    private static BanguatSoapClient CreateClient(HttpClient httpClient)
+    {
+        return new BanguatSoapClient(
+            httpClient, new MemoryDistributedCache(Options.Create(new MemoryDistributedCacheOptions())),
+            Options.Create(new CachingOptions()), NullLogger<BanguatSoapClient>.Instance);
+    }
 
     [Fact]
     public async Task InvokeAsync_Should_ReturnDocumentOnSuccess()
@@ -29,11 +41,11 @@ public class BanguatSoapTransportTests
             Content = new StringContent(responseBody)
         });
         using HttpClient httpClient = new(handler) { BaseAddress = BaseAddress };
-        BanguatSoapTransport transport = new(httpClient, NullLogger<BanguatSoapTransport>.Instance);
+        BanguatSoapClient transport = CreateClient(httpClient);
 
         XElement operation = new(BanguatSoapNamespaces.Service + "TipoCambioDia");
 
-        Result<XDocument> result = await transport.InvokeAsync("TipoCambioDia", operation);
+        Result<XDocument> result = await transport.InvokeAsync("TipoCambioDia", operation, TimeSpan.Zero, Accept);
 
         Assert.True(result.IsSuccess);
         Assert.NotNull(result.Value.Descendants(BanguatSoapNamespaces.Service + "TipoCambioDiaResult")
@@ -53,11 +65,11 @@ public class BanguatSoapTransportTests
         StubHttpMessageHandler handler = new(_ =>
             new HttpResponseMessage(HttpStatusCode.InternalServerError) { Content = new StringContent(faultBody) });
         using HttpClient httpClient = new(handler) { BaseAddress = BaseAddress };
-        BanguatSoapTransport transport = new(httpClient, NullLogger<BanguatSoapTransport>.Instance);
+        BanguatSoapClient transport = CreateClient(httpClient);
 
         XElement operation = new(BanguatSoapNamespaces.Service + "TipoCambioRango");
 
-        Result<XDocument> result = await transport.InvokeAsync("TipoCambioRango", operation);
+        Result<XDocument> result = await transport.InvokeAsync("TipoCambioRango", operation, TimeSpan.Zero, Accept);
 
         Assert.True(result.IsFailure);
         Assert.Equal("Banguat.SoapFault", result.Error.Code);
@@ -72,11 +84,11 @@ public class BanguatSoapTransportTests
     {
         StubHttpMessageHandler handler = new(_ => throw new HttpRequestException("connection reset"));
         using HttpClient httpClient = new(handler) { BaseAddress = BaseAddress };
-        BanguatSoapTransport transport = new(httpClient, NullLogger<BanguatSoapTransport>.Instance);
+        BanguatSoapClient transport = CreateClient(httpClient);
 
         XElement operation = new(BanguatSoapNamespaces.Service + "TipoCambioDia");
 
-        Result<XDocument> result = await transport.InvokeAsync("TipoCambioDia", operation);
+        Result<XDocument> result = await transport.InvokeAsync("TipoCambioDia", operation, TimeSpan.Zero, Accept);
 
         Assert.True(result.IsFailure);
         Assert.Equal("Banguat.TransportFailure", result.Error.Code);
@@ -91,11 +103,11 @@ public class BanguatSoapTransportTests
             Content = new StringContent("not xml")
         });
         using HttpClient httpClient = new(handler) { BaseAddress = BaseAddress };
-        BanguatSoapTransport transport = new(httpClient, NullLogger<BanguatSoapTransport>.Instance);
+        BanguatSoapClient transport = CreateClient(httpClient);
 
         XElement operation = new(BanguatSoapNamespaces.Service + "TipoCambioDia");
 
-        Result<XDocument> result = await transport.InvokeAsync("TipoCambioDia", operation);
+        Result<XDocument> result = await transport.InvokeAsync("TipoCambioDia", operation, TimeSpan.Zero, Accept);
 
         Assert.True(result.IsFailure);
         Assert.Equal("Banguat.TransportFailure", result.Error.Code);
@@ -121,11 +133,11 @@ public class BanguatSoapTransportTests
             Content = new StringContent(responseBody)
         });
         using HttpClient httpClient = new(handler) { BaseAddress = BaseAddress };
-        BanguatSoapTransport transport = new(httpClient, NullLogger<BanguatSoapTransport>.Instance);
+        BanguatSoapClient transport = CreateClient(httpClient);
 
         XElement operation = new(BanguatSoapNamespaces.Service + "TipoCambioDia");
 
-        Result<XDocument> result = await transport.InvokeAsync("TipoCambioDia", operation);
+        Result<XDocument> result = await transport.InvokeAsync("TipoCambioDia", operation, TimeSpan.Zero, Accept);
 
         Assert.True(result.IsSuccess);
         Activity activity = Assert.Single(activities);
@@ -153,11 +165,11 @@ public class BanguatSoapTransportTests
         StubHttpMessageHandler handler = new(_ =>
             new HttpResponseMessage(HttpStatusCode.InternalServerError) { Content = new StringContent(faultBody) });
         using HttpClient httpClient = new(handler) { BaseAddress = BaseAddress };
-        BanguatSoapTransport transport = new(httpClient, NullLogger<BanguatSoapTransport>.Instance);
+        BanguatSoapClient transport = CreateClient(httpClient);
 
         XElement operation = new(BanguatSoapNamespaces.Service + "TipoCambioRango");
 
-        Result<XDocument> result = await transport.InvokeAsync("TipoCambioRango", operation);
+        Result<XDocument> result = await transport.InvokeAsync("TipoCambioRango", operation, TimeSpan.Zero, Accept);
 
         Assert.True(result.IsFailure);
         Activity activity = Assert.Single(activities);
@@ -170,10 +182,11 @@ public class BanguatSoapTransportTests
     {
         StubHttpMessageHandler handler = new(respond);
         using HttpClient httpClient = new(handler) { BaseAddress = BaseAddress };
-        BanguatSoapTransport transport = new(httpClient, NullLogger<BanguatSoapTransport>.Instance);
+        BanguatSoapClient transport = CreateClient(httpClient);
 
         return await transport.InvokeAsync(
-            "TipoCambioDia", new XElement(BanguatSoapNamespaces.Service + "TipoCambioDia"), cancellationToken);
+            "TipoCambioDia", new XElement(BanguatSoapNamespaces.Service + "TipoCambioDia"), TimeSpan.Zero, Accept,
+            cancellationToken);
     }
 
     [Fact]

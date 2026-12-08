@@ -19,9 +19,9 @@ public sealed class GetCurrenciesEndpoint : IEndpoint
     }
 
     internal static async Task<Results<Ok<ListCurrencies.Response>, ProblemHttpResult>> HandleAsync(
-        IBanguatExchangeRateClient client, CancellationToken cancellationToken)
+        ListCurrencies listCurrencies, CancellationToken cancellationToken)
     {
-        Result<ListCurrencies.Response> result = await client.ListCurrenciesAsync(cancellationToken);
+        Result<ListCurrencies.Response> result = await listCurrencies.ExecuteAsync(cancellationToken);
 
         return result.IsFailure ? result.Error.ToProblem() : TypedResults.Ok(result.Value);
     }

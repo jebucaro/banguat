@@ -9,9 +9,9 @@ public class RateHistoryViewTests
     private static string Render(IReadOnlyList<(int Day, decimal Buy, decimal Sell)> rows, int width = 100)
     {
         DateOnly start = new(2026, 1, 1);
-        List<LookupRateHistory.RatePoint> points = rows
-            .Select(r => new LookupRateHistory.RatePoint(start.AddDays(r.Day - 1), r.Buy, r.Sell)).ToList();
-        LookupRateHistory.Response result = new(2, "USD", points.Count, points);
+        List<GetRateHistory.RatePoint> points = rows
+            .Select(r => new GetRateHistory.RatePoint(start.AddDays(r.Day - 1), r.Buy, r.Sell)).ToList();
+        GetRateHistory.Response result = new(2, "USD", points.Count, points);
 
         TestConsole console = new TestConsole().Width(width);
         console.Write(RateHistoryView.Render(result));
