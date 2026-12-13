@@ -8,6 +8,7 @@ using Banguat.ExchangeRates.Soap.Models;
 
 namespace Banguat.ExchangeRates.Features;
 
+/// <summary>Gets the exchange rates of one currency over a period.</summary>
 public class GetRateHistory(
     CurrencyResolver resolver,
     ICurrencyAliasCatalog aliases,
@@ -20,8 +21,10 @@ public class GetRateHistory(
     // Lets host tests substitute this class.
     protected GetRateHistory() : this(null!, null!, null!, null!) { }
 
+    /// <summary>The rate on one day.</summary>
     public sealed record RatePoint(DateOnly Date, decimal Buy, decimal Sell);
 
+    /// <summary>The rates found for the requested period.</summary>
     public sealed record Response(int Currency, string? CurrencyAlias, int Count, IReadOnlyList<RatePoint> History);
 
     /// <summary>Pass since alone for an open-ended range, or from and to for a bounded one.</summary>

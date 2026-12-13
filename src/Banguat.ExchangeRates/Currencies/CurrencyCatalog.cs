@@ -5,6 +5,7 @@ using Banguat.ExchangeRates.Soap.Models;
 
 namespace Banguat.ExchangeRates;
 
+/// <summary>A currency as Banguat lists it.</summary>
 public sealed record CurrencyCatalogEntry(CurrencyCode Code, string Description);
 
 /// <summary>The currencies Banguat publishes, cached until the next Guatemala day.</summary>
@@ -12,6 +13,7 @@ public sealed class CurrencyCatalog(IBanguatSoapClient soap, IRateCalendar calen
 {
     private const string OperationName = "VariablesDisponibles";
 
+    /// <summary>Gets every currency Banguat publishes.</summary>
     public async Task<Result<IReadOnlyList<CurrencyCatalogEntry>>> GetAllAsync(
         CancellationToken cancellationToken = default)
     {

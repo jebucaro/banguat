@@ -9,6 +9,7 @@ using Microsoft.Extensions.Options;
 
 namespace Banguat.ExchangeRates;
 
+/// <summary>Registers the library's services.</summary>
 public static class DependencyInjection
 {
     /// <summary>

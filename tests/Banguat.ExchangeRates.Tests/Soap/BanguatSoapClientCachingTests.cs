@@ -43,7 +43,8 @@ public class BanguatSoapClientCachingTests
             CachingOptions? options = null,
             ILogger<BanguatSoapClient>? logger = null,
             string body = OkBody,
-            HttpStatusCode status = HttpStatusCode.OK)
+            HttpStatusCode status = HttpStatusCode.OK,
+            TimeProvider? timeProvider = null)
         {
             _handler = new StubHttpMessageHandler(_ =>
             {
@@ -54,7 +55,7 @@ public class BanguatSoapClientCachingTests
             Cache = cache ?? new RecordingCache();
             Client = new BanguatSoapClient(
                 _httpClient, Cache, Options.Create(options ?? new CachingOptions()),
-                logger ?? NullLogger<BanguatSoapClient>.Instance);
+                logger ?? NullLogger<BanguatSoapClient>.Instance, timeProvider ?? TimeProvider.System);
         }
 
         public int HttpCalls { get; private set; }
@@ -370,6 +371,22 @@ public class BanguatSoapClientCachingTests
 
         Assert.Equal(1, logger.Levels.Count(level => level == LogLevel.Warning));
         Assert.Equal(1, logger.Levels.Count(level => level == LogLevel.Debug));
+    }
+
+    [Fact]
+    public async Task InvokeAsync_Should_WarnAgain_OnceTheSamplingIntervalPasses()
+    {
+        RecordingLogger logger = new();
+        FixedTimeProvider time = new(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        using Harness harness = new(new ReadThrowingCache(), logger: logger, timeProvider: time);
+
+        await harness.Client.InvokeAsync("IntervalProbe", Operation("IntervalProbe"), OneHour, Accept);
+        time.UtcNow += TimeSpan.FromSeconds(59);
+        await harness.Client.InvokeAsync("IntervalProbe", Operation("IntervalProbe"), OneHour, Accept);
+        time.UtcNow += TimeSpan.FromSeconds(1);
+        await harness.Client.InvokeAsync("IntervalProbe", Operation("IntervalProbe"), OneHour, Accept);
+
+        Assert.Equal([LogLevel.Warning, LogLevel.Debug, LogLevel.Warning], logger.Levels);
     }
 
     private sealed class ReadThrowingCache : IDistributedCache

@@ -3,6 +3,7 @@ using Banguat.ExchangeRates.Common.Dates;
 
 namespace Banguat.ExchangeRates.Common;
 
+/// <summary>Every error the library returns. Descriptions are safe to show to callers as they are.</summary>
 public static class BanguatErrors
 {
     private const string TransportFailureCode = "Banguat.TransportFailure";

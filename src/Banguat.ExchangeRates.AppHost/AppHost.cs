@@ -40,11 +40,27 @@ IResourceBuilder<DotnetProjectResource> api = builder.AddDotnetProject(
     .WithReference(cache)
     .PublishAsAzureContainerApp((_, app) => Size(app, 0));
 
-builder.AddDotnetProject("gateway", "../Banguat.ExchangeRates.Gateway/Banguat.ExchangeRates.Gateway.csproj")
+IResourceBuilder<DotnetProjectResource> gateway = builder.AddDotnetProject(
+        "gateway", "../Banguat.ExchangeRates.Gateway/Banguat.ExchangeRates.Gateway.csproj")
     .WithReference(api)
     .WithReference(mcpserver)
     .WithExternalHttpEndpoints()
     .PublishAsAzureContainerApp((_, app) => Size(app, 0));
+
+// Deployed, every connection comes from the Container Apps ingress. The gateway rate limits per client, so it has to
+// take the client address from X-Forwarded-For. Not locally, where no proxy sets it and anyone could fake it.
+if (builder.ExecutionContext.IsPublishMode)
+{
+    gateway.WithEnvironment("ASPNETCORE_FORWARDEDHEADERS_ENABLED", "true");
+}
+
+// Passed through so a changed limit is part of the deployment and survives the next one. Unset, the gateway keeps its
+// default.
+string? permitsPerMinute = builder.Configuration["RateLimiting:PermitsPerMinute"];
+if (permitsPerMinute is not null)
+{
+    gateway.WithEnvironment("RateLimiting__PermitsPerMinute", permitsPerMinute);
+}
 
 await builder.Build().RunAsync();
 

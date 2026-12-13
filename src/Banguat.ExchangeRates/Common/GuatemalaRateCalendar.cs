@@ -2,6 +2,7 @@ using System.Linq;
 
 namespace Banguat.ExchangeRates.Common;
 
+/// <summary>An <see cref="IRateCalendar"/> in Guatemala time, with days starting at local midnight.</summary>
 public sealed class GuatemalaRateCalendar : IRateCalendar
 {
     internal const string TimeZoneId = "America/Guatemala";

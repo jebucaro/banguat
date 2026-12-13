@@ -22,3 +22,4 @@ aspire-output/
 # Local agent/skill tooling (used locally, not versioned)
 .agents/
 .claude/
+CLAUDE.md

@@ -22,10 +22,11 @@ public sealed partial class BanguatSoapClient(
     HttpClient httpClient,
     IDistributedCache cache,
     IOptions<CachingOptions> cachingOptions,
-    ILogger<BanguatSoapClient> logger)
+    ILogger<BanguatSoapClient> logger,
+    TimeProvider timeProvider)
     : IBanguatSoapClient
 {
-    private static readonly ConcurrentDictionary<string, DateTime> LastWarningLoggedAtUtc = new();
+    private static readonly ConcurrentDictionary<string, DateTimeOffset> LastWarningLoggedAtUtc = new();
     private static readonly TimeSpan WarningSampleInterval = TimeSpan.FromMinutes(1);
 
     public async Task<Result<T>> InvokeAsync<T>(
@@ -144,8 +145,8 @@ public sealed partial class BanguatSoapClient(
     private void LogCacheFailure(string operationName, string operationKind, Exception ex)
     {
         string key = $"{operationName}:{operationKind}";
-        DateTime now = DateTime.UtcNow;
-        bool shouldWarn = !LastWarningLoggedAtUtc.TryGetValue(key, out DateTime last)
+        DateTimeOffset now = timeProvider.GetUtcNow();
+        bool shouldWarn = !LastWarningLoggedAtUtc.TryGetValue(key, out DateTimeOffset last)
                           || now - last >= WarningSampleInterval;
 
         if (shouldWarn)

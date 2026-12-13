@@ -94,6 +94,21 @@ curl -s -X POST https://$DEMO_HOST/mcp \
 Both should return HTTP 200 over HTTPS with no certificate warning. Point your LLM client
 at `https://$DEMO_HOST/mcp`; the REST API is under `https://$DEMO_HOST/api/v1/`.
 
+### Rate limiting
+
+The gateway allows each client IP 120 requests a minute across `/api` and `/mcp`, then answers 429 with `Retry-After`.
+CORS preflights are not counted. Each replica counts on its own, so with two replicas a client can get up to twice
+that. People behind one NAT, such as a conference room, share a limit. IPv6 clients are counted per /64 network.
+
+To change the limit (it must be at least 1), set it for the AppHost and deploy again. A value edited on the container
+app itself is overwritten by the next deploy.
+
+```bash
+cd src/Banguat.ExchangeRates.AppHost
+dotnet user-secrets set "RateLimiting:PermitsPerMinute" "600"
+aspire deploy
+```
+
 ## 6. Cost and the pre-demo checklist
 
 Sizes are set in `AppHost.cs` (0.25 vCPU / 0.5 GiB each). The HTTP apps scale to zero,

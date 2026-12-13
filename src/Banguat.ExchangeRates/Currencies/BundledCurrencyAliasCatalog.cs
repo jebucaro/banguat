@@ -3,6 +3,7 @@ using System.Text.Json;
 
 namespace Banguat.ExchangeRates.Common;
 
+/// <summary>The aliases shipped with the library in <c>CurrencyAliases.json</c>.</summary>
 public sealed class BundledCurrencyAliasCatalog : ICurrencyAliasCatalog
 {
     private readonly Dictionary<string, CurrencyCode> _aliasToCode;

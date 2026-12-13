@@ -27,7 +27,7 @@ public class BanguatSoapClientTests
     {
         return new BanguatSoapClient(
             httpClient, new MemoryDistributedCache(Options.Create(new MemoryDistributedCacheOptions())),
-            Options.Create(new CachingOptions()), NullLogger<BanguatSoapClient>.Instance);
+            Options.Create(new CachingOptions()), NullLogger<BanguatSoapClient>.Instance, TimeProvider.System);
     }
 
     [Fact]

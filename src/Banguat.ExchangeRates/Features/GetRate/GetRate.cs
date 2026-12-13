@@ -7,6 +7,7 @@ using Banguat.ExchangeRates.Soap.Models;
 
 namespace Banguat.ExchangeRates.Features;
 
+/// <summary>Gets today's exchange rate for one currency.</summary>
 public class GetRate(
     CurrencyResolver resolver,
     ICurrencyAliasCatalog aliases,
@@ -21,6 +22,9 @@ public class GetRate(
     /// <summary>Date, Buy and Sell are null when Banguat has no rate published for today.</summary>
     public sealed record Response(int Currency, string? CurrencyAlias, DateOnly? Date, decimal? Buy, decimal? Sell);
 
+    /// <summary>Gets today's rate.</summary>
+    /// <param name="currency">An alias such as <c>usd</c>, or a Banguat numeric code.</param>
+    /// <param name="cancellationToken">The caller's cancellation.</param>
     public virtual async Task<Result<Response>> ExecuteAsync(
         string currency, CancellationToken cancellationToken = default)
     {

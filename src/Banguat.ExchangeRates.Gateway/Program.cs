@@ -1,8 +1,11 @@
+using Banguat.ExchangeRates.Gateway;
 using Yarp.ReverseProxy.Configuration;
 
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 
 builder.AddServiceDefaults();
+
+builder.Services.AddPerClientRateLimiting(builder.Configuration);
 
 // https+http lets service discovery use https when the target has it and fall back to http when it doesn't.
 string apiDestination = builder.Configuration["Destinations:Api"] ?? "https+http://api";
@@ -56,6 +59,8 @@ WebApplication app = builder.Build();
 
 app.MapDefaultEndpoints();
 
-app.MapReverseProxy();
+app.UseRateLimiter();
+
+app.MapReverseProxy().RequireRateLimiting(RateLimiting.Policy);
 
 await app.RunAsync();

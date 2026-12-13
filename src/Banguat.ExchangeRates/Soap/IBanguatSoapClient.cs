@@ -3,6 +3,7 @@ using Banguat.ExchangeRates.Common;
 
 namespace Banguat.ExchangeRates.Soap;
 
+/// <summary>Calls Banguat's SOAP service, with caching.</summary>
 public interface IBanguatSoapClient
 {
     /// <param name="operationName">The SOAP operation, also the cache key prefix and the override key.</param>

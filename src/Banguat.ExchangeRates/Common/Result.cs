@@ -2,6 +2,7 @@ using System.Diagnostics.CodeAnalysis;
 
 namespace Banguat.ExchangeRates.Common;
 
+/// <summary>The outcome of an operation. Expected failures are returned as values instead of thrown.</summary>
 public class Result
 {
     public Result(bool isSuccess, Error error)
@@ -42,6 +43,7 @@ public class Result
     }
 }
 
+/// <summary>A <see cref="Result"/> that carries a value when it succeeds.</summary>
 public class Result<TValue> : Result
 {
     private readonly TValue? _value;
@@ -51,6 +53,8 @@ public class Result<TValue> : Result
         _value = value;
     }
 
+    /// <summary>The value of a successful result.</summary>
+    /// <exception cref="InvalidOperationException">The result is a failure.</exception>
     [NotNull]
     public TValue Value => IsSuccess
         ? _value!

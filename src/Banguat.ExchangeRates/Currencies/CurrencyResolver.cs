@@ -3,6 +3,7 @@ using Banguat.ExchangeRates.Common;
 
 namespace Banguat.ExchangeRates;
 
+/// <summary>Turns what a caller typed, an alias or a numeric code, into a <see cref="CurrencyCode"/>.</summary>
 public sealed class CurrencyResolver(
     CurrencyCatalog catalog,
     ICurrencyAliasCatalog aliasCatalog)
@@ -13,6 +14,9 @@ public sealed class CurrencyResolver(
     // input a fuzzy match against every alias.
     private const int MaxInputLength = 16;
 
+    /// <summary>
+    /// Resolves an alias or numeric code. An unknown alias fails with a suggestion when one is close.
+    /// </summary>
     public async Task<Result<CurrencyCode>> ResolveAsync(
         string currency, CancellationToken cancellationToken = default)
     {

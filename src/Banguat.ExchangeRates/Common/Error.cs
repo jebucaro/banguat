@@ -1,7 +1,9 @@
 namespace Banguat.ExchangeRates.Common;
 
+/// <summary>Why an operation failed. Each host maps <see cref="Type"/> to its own status or exit code.</summary>
 public sealed record Error
 {
+    /// <summary>The error of a successful result.</summary>
     public static readonly Error None = new(string.Empty, string.Empty, ErrorType.Failure);
 
     public Error(string code, string description, ErrorType type)
@@ -11,10 +13,13 @@ public sealed record Error
         Type = type;
     }
 
+    /// <summary>A stable identifier such as <c>Banguat.UnknownCurrency</c>.</summary>
     public string Code { get; }
 
+    /// <summary>A message that is safe to show to callers.</summary>
     public string Description { get; }
 
+    /// <summary>The kind of failure.</summary>
     public ErrorType Type { get; }
 
     public static Error Failure(string code, string description)
